@@ -1,0 +1,106 @@
+{
+  "version": "2.0.0-diagnostic",
+  "design": "Europe wording overlays and controlled matched evidence substitutions",
+  "parent_data": {
+    "path": "comparison_bench/data/validation/europe.jsonl",
+    "sha256": "5380ebc52a016b46431701e5cc8182fe9eddba3d81e180c1985b9e86da7bd2e4"
+  },
+  "parent_witnesses": {
+    "path": "comparison_bench/data/witnesses/europe.jsonl",
+    "sha256": "9fe3e413558d1d256847e87bec635212dce5c302fe4adf30ccd9ddfda75a37f7"
+  },
+  "wording_case_ids": [
+    "val-eu-retail-channel-growth",
+    "val-eu-retail-compound",
+    "val-eu-retail-online-real",
+    "val-eu-shares-solar-units",
+    "val-eu-shares-norway",
+    "val-eu-shares-sector-weight",
+    "val-eu-ecb-fixation-spread",
+    "val-eu-ecb-stock-flow",
+    "val-eu-ecb-maturity",
+    "val-eu-labor-sector-residual",
+    "val-eu-labor-self-employment",
+    "val-eu-labor-median-bridge"
+  ],
+  "paired_cases": [
+    {
+      "id": "v2-eu-pair-01",
+      "v1_source": "val-eu-retail-channel-growth",
+      "source_family": "ons_retail_sales_index",
+      "intervention": "authentic_excerpt_substitution",
+      "changed_evidence_id": "base-share",
+      "changed_measurement_ids": [
+        "base-share-1"
+      ],
+      "baseline_verdict": "valid",
+      "substitution_verdict": "insufficient",
+      "design": "Exchange the matching September baseline for a real August share from the preceding official release.",
+      "substitution_source": "https://www.ons.gov.uk/businessindustryandtrade/retailindustry/bulletins/retailsales/september2026#online-retail-values"
+    },
+    {
+      "id": "v2-eu-pair-02",
+      "v1_source": "val-eu-shares-solar-units",
+      "source_family": "eurostat_shares_renewable_energy",
+      "intervention": "authentic_excerpt_substitution",
+      "changed_evidence_id": "solar-start",
+      "changed_measurement_ids": [
+        "solar-start-1"
+      ],
+      "baseline_verdict": "valid",
+      "substitution_verdict": "insufficient",
+      "design": "Exchange the matching 2008 generation level for its genuine 2008 generation share.",
+      "substitution_source": "https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Renewable_energy_statistics"
+    },
+    {
+      "id": "v2-eu-pair-03",
+      "v1_source": "val-eu-ecb-fixation-spread",
+      "source_family": "ecb_mfi_interest_rate_statistics",
+      "intervention": "authentic_excerpt_substitution",
+      "changed_evidence_id": "long",
+      "changed_measurement_ids": [
+        "long-2"
+      ],
+      "baseline_verdict": "valid",
+      "substitution_verdict": "insufficient",
+      "design": "Retain the correct October long-fixation level and exchange its September-to-October change for the published contemporaneous all-group composite.",
+      "substitution_source": "https://www.ecb.europa.eu/press/stats/mfi/html/ecb.mir2612~27f1addf40.en.html"
+    },
+    {
+      "id": "v2-eu-pair-04",
+      "v1_source": "val-eu-labor-sector-residual",
+      "source_family": "ons_hmrc_labour_market_measures",
+      "intervention": "authentic_excerpt_substitution",
+      "changed_evidence_id": "sectors",
+      "changed_measurement_ids": [
+        "sectors-2"
+      ],
+      "baseline_verdict": "valid",
+      "substitution_verdict": "insufficient",
+      "design": "Retain the correct wholesale count change and exchange the administrative count change for the official percentage change in the same group and period.",
+      "substitution_source": "https://www.ons.gov.uk/employmentandlabourmarket/peopleinwork/earningsandworkinghours/bulletins/earningsandemploymentfrompayasyouearnrealtimeinformationuk/november2026/pdf#page=5"
+    },
+    {
+      "id": "v2-eu-pair-05",
+      "v1_source": "val-eu-nhs-type2-residual",
+      "source_family": "nhs_england_ae_monthly_sitrep",
+      "intervention": "authentic_excerpt_substitution",
+      "changed_evidence_id": "total",
+      "changed_measurement_ids": [
+        "total-1"
+      ],
+      "baseline_verdict": "valid",
+      "substitution_verdict": "invalid",
+      "design": "Exchange the matched all-department count within four hours for the genuine all-department count at all durations. Type-specific terms stay defined on the within-four-hours basis.",
+      "substitution_source": "https://www.england.nhs.uk/statistics/wp-content/uploads/sites/2/2026/11/Statistical-commentary-October-2026-DW43tf.pdf#page=1"
+    }
+  ],
+  "data_sha256": {
+    "wording_original.jsonl": "aaaa9ba39c7c28dc901ae7cab179df9163a8245a2f48073f4a103abec031089f",
+    "wording_neutral.jsonl": "5031d1dd8bce4d0089650b38a01b1c083a618f2c436e2e850abd53c74996af7f",
+    "pairs_original.jsonl": "befcfcc2259d258bdc7d48a0663ba3de50c32b261665a252301322d65de4c23e",
+    "pairs_substitution.jsonl": "27e11bf089302abf408fdc2dc329cec1462bf933a674b28336b9eef179069a72",
+    "wording_witnesses.jsonl": "18ed3ec4cac83b332a361fa5e4cc7641cae793aa6243a823f5f2a3e2ffdc0cb2",
+    "pair_witnesses.jsonl": "f07c6d26c4b7a9e4729fbc2a064afcfb2b5c98eabafc868107ea9ea90c9a125a"
+  }
+}

@@ -85,6 +85,8 @@ The question-only condition tests whether a model can predict the full-packet ve
 
 The formal pack has 120 cases. The 90 individually authored cases are the primary cohort. The 30 World Development Indicators cases are a templated transfer cohort and are resampled as one source cluster. Each full-evidence condition receives the same official snippets and measurement catalog. Program mode returns a bounded arithmetic expression whose cited inputs are checked before Decimal execution.
 
+The [study design](paper/STUDY.md) and [freeze manifest](paper/FORMAL_FREEZE.json) document the prespecified comparisons. The [results](paper/RESULTS.md) give paired effects, denominators, and error analyses. The original core was frozen at commit `14e5ea0953f2bb4785886024cc36010d6211350e`. The commands below use a fresh local output directory and the released case data. To replay the exact code snapshot, run them from a checkout of that commit.
+
 ~~~sh
 python3 -m comparison_bench validate --data comparison_bench/data/validation/*.jsonl
 python3 -m comparison_bench.experiment freeze --output runs/formal \
@@ -95,4 +97,36 @@ python3 -m comparison_bench.study runs/formal/luna-direct runs/formal/sol-direct
   --metric strict --subset authored
 ~~~
 
-Pass the additional development paths when reproducing a study that used those paths. The manifest checks corpus and code fingerprints before running. A resumed run retains previous transport attempts and leaves scored responses intact. To launch the local conditions, start the Mac server with 8,192 context tokens and use qwen-direct and qwen-program. The WDI generator takes unmodified Indicators API responses. The frozen JSONL contains the exact evidence values used for evaluation.
+For any new model invocation on batched tasks, pass `--opaque-case-ids` to the individual `comparison_bench run` command to display position keys while keeping the original IDs in local results. The original formal matrix used descriptive response keys. The masked follow-up used the same six selected batches at size six, with fixed cases, evidence, aliases, and model settings. Use either key style consistently across model conditions.
+
+~~~sh
+python3 scripts/verify_numeric_witnesses.py --require-complete
+python3 scripts/audit_validation_shortcuts.py
+python3 -m unittest discover -s tests -p 'test_comparison*.py'
+~~~
+
+The original preparation included two additional development files whose fingerprints are preserved in the archived manifest. The public commands freeze a new replay using the released pilot and validation files. The manifest checks corpus and code fingerprints before running. A resumed run retains previous transport attempts and leaves scored responses intact. The WDI generator uses archived Indicators API responses. The released validation JSONL contains the exact evidence values used for evaluation.
+
+For a new masked direct run on the entire frozen dataset, use the same case order seed, batch size, and reasoning setting across models. The example below uses Luna. Substitute the provider's Sol or Terra identifier and set a different output directory for the matched arms. For evidence projection, add `--view question-only` and score verdict agreement.
+
+~~~sh
+python3 -m comparison_bench run --data comparison_bench/data/validation/*.jsonl \
+  --backend codex --model gpt-6-luna --numeric-mode direct --opaque-case-ids \
+  --seed 20261213 --batch-size 6 --max-calls 20 --effort low --timeout 270 \
+  --output runs/masked-luna-direct
+~~~
+
+## External evaluation handoff
+
+`scripts/publish_evaluation_spec.py` exports model-visible full-evidence direct prompts and a checksummed manifest to a project-external exchange directory. The publisher validates the released case fingerprints and compares each generated prompt with the corresponding legacy prompt after substituting position keys. The private scoring map stays in the study run directory.
+
+`scripts/dispatch_claude_round.py` writes a new authorized round file and prints the exact message to send to the existing Claude experiment session. Every command names its model and batch IDs. The importer verifies authorized coverage, request and response fingerprints, raw provider records, and prior attempts. It writes frozen scores under the study run directory and preserves tool, interface, and response-format deviations in the report. [Desktop subagent protocol and reporting](paper/STUDY.md#cross-vendor-evaluation)
+
+~~~sh
+python3 scripts/publish_evaluation_spec.py runs/comparison-formal-120 /path/to/exchange
+python3 scripts/import_claude_delivery.py /path/to/exchange MODEL_ID RUN_ID \
+  --command-id COMMAND_ID --match-run runs/comparison-formal-120/opaque-sol-61
+python3 scripts/report_cross_vendor.py
+~~~
+
+The [V2 question and evidence pilot](comparison_bench/data/diagnostic_v2/) keeps diagnostic revisions separate from the 120-case V1 freeze.

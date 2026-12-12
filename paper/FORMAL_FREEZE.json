@@ -1,0 +1,123 @@
+{
+  "frozen_utc": "2026-12-12T16:59:37.871050+00:00",
+  "data_sha256": {
+    "comparison_bench/data/validation/europe.jsonl": "5380ebc52a016b46431701e5cc8182fe9eddba3d81e180c1985b9e86da7bd2e4",
+    "comparison_bench/data/validation/international.jsonl": "d80062cff38c21f21872421d2f060c085650e0b3734217154c156298aa5a4364",
+    "comparison_bench/data/validation/north_america.jsonl": "afffe115eef780a4b65523b02ea121cb1302d3d64d4179c19481cc27e4f0c313",
+    "comparison_bench/data/validation/wdi.jsonl": "6ffda4d809e171c8348214014c353e522e61e79967a90f669ac7eb05acd95e8a"
+  },
+  "development_sha256": {
+    "comparison_bench/data/anchored/pilot_a.jsonl": "e892d62870f12036f4ca09a0febe153dcea5e8df42c7742f6e7b7b8f7996aa18",
+    "comparison_bench/data/anchored/pilot_b.jsonl": "d04018a081de57911301e8a2c99bff4481c0a3dbb1b67c16d283b6ebd4fd502b",
+    "comparison_bench/data/anchored/pilot_c.jsonl": "240b98dd10ece046640cbe85a0468ec044126505f2dc4a80f91cb903386a2327",
+    "runs/comparison-dev-measurements.jsonl": "874e6d87159013023b2ee9a8a9a1268aca7e40b651b3d0702af1a0482b68f584",
+    "runs/comparison-dev-difficulty-2.jsonl": "50a153417f1e1051cc187c0c8ee0415bbdd302afb96985cd8aa720043206a31f"
+  },
+  "scoring_and_runner_sha256": {
+    "comparison_bench/__main__.py": "94bbe35a290ddb2c87049190adc74d28bc779c43dcb5a0d5360fcd92f56c94f1",
+    "comparison_bench/dataset.py": "89a27f4aff48ecd67d0c2587eb68c588017049ba367374c426da0e6d5780fcbb",
+    "comparison_bench/formula.py": "96f9cea26028bfd0a2266c37634cb56feedc469a722939a7ebe9e00fe8b46100",
+    "comparison_bench/metrics.py": "3d07482d570dbb5c694c979b4f618d00d47da7b1db609fe30bbe5319ecc98930",
+    "comparison_bench/models.py": "9949fa1f72487383f3e4d982c0dad2cbf0726ea689b2bae08dc5596925070359",
+    "comparison_bench/transport.py": "f396d9e1df44675e53aab72feaa8632a708a746f883f5ed6c8aa1d75760d8d81",
+    "comparison_bench/study.py": "8b34da010d96b4cb15cdb021033b7cf4daabe44d782757ad3f33824cd3f768e1",
+    "comparison_bench/experiment.py": "cd5e597b3ace646cc918ef0019d4cb27405b066f2db96c1e303bf56e19ce4123",
+    "comparison_bench/budget.py": "1ac1788d337562d72b7286f07ff6eb3cc4d422f9674d2939b787dfc5f4e66b7e",
+    "scripts/serve_mac.mjs": "2f3b78b9e246c2a722cc4efacb45b47bad60783f237c0844d352edba4a97f1c1"
+  },
+  "case_count": 120,
+  "families": {
+    "bea_personal_income_outlays": 5,
+    "bls_major_sector_productivity": 5,
+    "census_business_formation_statistics": 5,
+    "census_new_residential_construction": 5,
+    "ecb_mfi_interest_rate_statistics": 4,
+    "eurostat_shares_renewable_energy": 4,
+    "fao_fra_2025": 5,
+    "fhwa_highway_statistics_travel": 5,
+    "irena_renewable_energy": 5,
+    "itu_facts_figures": 5,
+    "mhclg_affordable_housing_supply": 4,
+    "nhs_england_ae_monthly_sitrep": 4,
+    "oecd_international_migration_outlook": 3,
+    "ons_hmrc_labour_market_measures": 4,
+    "ons_retail_sales_index": 4,
+    "statcan_canadian_income_survey": 5,
+    "uk_dft_stats19_road_casualties": 3,
+    "unctad_maritime_transport": 5,
+    "undp_human_development": 5,
+    "wdi_cereals": 5,
+    "wdi_cpi": 5,
+    "wdi_electricity": 5,
+    "wdi_exports": 5,
+    "wdi_gdp": 5,
+    "wdi_urban": 5,
+    "wto_global_trade_outlook": 5
+  },
+  "label_counts": {
+    "invalid": 50,
+    "valid": 47,
+    "insufficient": 23
+  },
+  "numeric_targets": 117,
+  "calculable_targets": 83,
+  "primary_cohort": "individually authored cases; WDI templates are a distinct transfer cohort",
+  "primary_model_contrast": "sol-direct minus luna-direct strict pass rate",
+  "primary_method_contrast": "luna-program minus luna-direct on calculable numeric targets",
+  "source_cluster": "each source product family, with WDI pooled",
+  "seed": 20261213,
+  "batch_size": 6,
+  "reasoning_effort": "low",
+  "conditions": {
+    "luna-direct": [
+      "codex",
+      "gpt-6-luna",
+      "full",
+      "direct"
+    ],
+    "terra-direct": [
+      "codex",
+      "gpt-6.1-terra",
+      "full",
+      "direct"
+    ],
+    "sol-direct": [
+      "codex",
+      "gpt-6.2-sol",
+      "full",
+      "direct"
+    ],
+    "luna-program": [
+      "codex",
+      "gpt-6-luna",
+      "full",
+      "program"
+    ],
+    "sol-program": [
+      "codex",
+      "gpt-6.2-sol",
+      "full",
+      "program"
+    ],
+    "luna-question-only": [
+      "codex",
+      "gpt-6-luna",
+      "question-only",
+      "direct"
+    ],
+    "qwen-direct": [
+      "local",
+      "qwen2.5-7b-instruct-q4_k_m-00001-of-00002",
+      "full",
+      "direct"
+    ],
+    "qwen-program": [
+      "local",
+      "qwen2.5-7b-instruct-q4_k_m-00001-of-00002",
+      "full",
+      "program"
+    ]
+  },
+  "original_manifest_sha256": "e6e59b8a014c5e4284dca17bff5a25c32cacde62c0eb54f52538646c4b043f67",
+  "scope": "Prespecified statistical comparability matrix. Only the GPT suite was executed to completion in this phase. Development files under runs are retained locally."
+}

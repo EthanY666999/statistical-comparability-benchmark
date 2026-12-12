@@ -17,7 +17,7 @@ import uuid
 
 from . import budget
 from .compare import compare_runs
-from .dataset import evidence_aliases, load_cases, prompt_for_batch
+from .dataset import case_keys, evidence_aliases, load_cases, prompt_for_batch
 from .metrics import score, score_program, summarize
 from .models import run_subscription
 from .transport import parse_answer, run_local
@@ -91,7 +91,8 @@ def _run_batch(args, run_id, index, cases, retry_id=None):
         "backend": args.backend,
     }
     numeric_mode = getattr(args, "numeric_mode", "direct")
-    prompt = prompt_for_batch(cases, args.view, numeric_mode)
+    opaque_case_ids = getattr(args, "opaque_case_ids", False)
+    prompt = prompt_for_batch(cases, args.view, numeric_mode, opaque_case_ids)
     record["prompt"] = prompt
     results = {}
     reserved = False
@@ -139,14 +140,15 @@ def _run_batch(args, run_id, index, cases, retry_id=None):
                     if len(cases) == 1:
                         results = {cases[0]["id"]: parsed}
                     elif isinstance(parsed, dict):
-                        expected = set(record["cases"])
+                        keys = case_keys(cases, opaque_case_ids)
+                        expected = set(keys)
                         found = set(parsed)
                         if found != expected:
                             record["batch_envelope_error"] = {
-                                "missing_case_ids": sorted(expected - found),
+                                "missing_case_ids": sorted(keys[key] for key in expected - found),
                                 "unexpected_case_ids": sorted(found - expected),
                             }
-                        results = {case_id: parsed[case_id] for case_id in expected & found}
+                        results = {keys[key]: parsed[key] for key in expected & found}
                     else:
                         raise ValueError("Batch response must be keyed by case ID.")
                 except ValueError as exc:
@@ -212,11 +214,12 @@ def _run(args, cases, paths):
     chunks = [cases[index:index + args.batch_size] for index in range(0, len(cases), args.batch_size)]
     if len(chunks) > args.max_calls:
         raise ValueError(f"Plan needs {len(chunks)} calls with a limit of {args.max_calls}.")
+    protocol = "measurements-v4" if any("measurements" in case for case in cases) else "shared-instructions-v2"
+    if args.opaque_case_ids:
+        protocol += "-opaque-ids"
     config = {
             "run_id": uuid.uuid4().hex,
-            "prompt_protocol": (
-                "measurements-v4" if any("measurements" in case for case in cases) else "shared-instructions-v2"
-            ),
+            "prompt_protocol": protocol,
             "numeric_mode": args.numeric_mode,
             "backend": args.backend, "model": args.model, "view": args.view,
             "effort": args.effort, "batch_size": args.batch_size, "workers": args.workers,
@@ -313,6 +316,7 @@ def main(argv=None):
     run.add_argument("--model")
     run.add_argument("--view", choices=("full", "question-only"), default="full")
     run.add_argument("--numeric-mode", choices=("direct", "program"), default="direct")
+    run.add_argument("--opaque-case-ids", action="store_true", help="Use positional batch keys in prompts and retain source case IDs in results.")
     run.add_argument("--seed", type=int)
     run.add_argument("--ids", nargs="+")
     run.add_argument("--limit", type=positive_int)

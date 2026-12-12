@@ -195,7 +195,13 @@ def _packet(case, view):
     return context
 
 
-def prompt_for_batch(cases, view, numeric_mode="direct"):
+def case_keys(cases, opaque=False):
+    if opaque:
+        return {f"q{index:02d}": case["id"] for index, case in enumerate(cases, start=1)}
+    return {case["id"]: case["id"] for case in cases}
+
+
+def prompt_for_batch(cases, view, numeric_mode="direct", opaque_case_ids=False):
     if view == "question-only":
         purpose = (
             "Predict the label a reviewer who has the source excerpts would give the statistical "
@@ -255,7 +261,10 @@ def prompt_for_batch(cases, view, numeric_mode="direct"):
             "Each property value is its case answer. Keep cases independent. "
             "Evidence IDs are local to each case."
         )
-        packet = {case["id"]: _packet(case, view) for case in cases}
+        packet = {
+            key: _packet(case, view)
+            for key, case in zip(case_keys(cases, opaque_case_ids), cases)
+        }
     return "\n\n".join((purpose, shape, answer, json.dumps(packet, ensure_ascii=False, indent=2))) + "\n"
 
 

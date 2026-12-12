@@ -106,6 +106,30 @@ class RunnerTests(unittest.TestCase):
         self.assertIn('"two":', batch_prompt)
         self.assertNotIn("note-context", batch_prompt)
 
+    @patch("comparison_bench.__main__.run_subscription")
+    def test_opaque_batch_keys_keep_cases_and_evidence_aligned(self, backend):
+        first = case_row("identifier-with-task-hint")
+        second = case_row("another-identifier")
+        cases = [first, second]
+        visible = prompt_for_batch(cases, "full")
+        opaque = prompt_for_batch(cases, "full", opaque_case_ids=True)
+        self.assertEqual(opaque, visible.replace(first["id"], "q01").replace(second["id"], "q02"))
+        evidence_id = next(
+            alias for alias, item in evidence_aliases(first).items() if item["id"] == "table"
+        )
+        backend.return_value = (
+            json.dumps({"q01": {"verdict": "valid", "evidence_ids": [evidence_id], "repair": "none"}}), {}
+        )
+        with TemporaryDirectory() as directory:
+            args = self.args(directory)
+            args.opaque_case_ids = True
+            rows = _run_batch(args, "opaque", 1, cases)
+            record = json.loads((Path(directory) / "call-001.json").read_text())
+        self.assertEqual(record["prompt"], opaque)
+        self.assertEqual(record["batch_envelope_error"]["missing_case_ids"], [second["id"]])
+        self.assertEqual(rows[0]["id"], first["id"])
+        self.assertTrue(rows[0]["score"]["strict_pass"])
+
     def test_local_backend_rejects_non_loopback_url(self):
         with self.assertRaises(ValueError):
             run_local("test", "local", "https://api.example.com/v1", 30, 1)

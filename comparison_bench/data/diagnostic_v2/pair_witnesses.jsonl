@@ -1,0 +1,5 @@
+{"id":"v2-eu-pair-01","formula":{"op":"round","args":[{"op":"div","args":[{"op":"sub","args":[{"op":"mul","args":[{"const":"100"},{"ref":"rates-2"}]},{"op":"mul","args":[{"ref":"base-share-1"},{"ref":"rates-1"}]}]},{"op":"sub","args":[{"const":"100"},{"ref":"base-share-1"}]}]},{"const":"2"}]}}
+{"id":"v2-eu-pair-02","formula":{"op":"round","args":[{"op":"mul","args":[{"op":"sub","args":[{"ref":"solar-end-1"},{"ref":"solar-start-1"}]},{"ref":"unit-rule-1"}]},{"const":"1"}]}}
+{"id":"v2-eu-pair-03","formula":{"op":"sub","args":[{"ref":"short-2"},{"ref":"long-2"}]}}
+{"id":"v2-eu-pair-04","formula":{"op":"sub","args":[{"ref":"national-1"},{"op":"add","args":[{"ref":"sectors-1"},{"ref":"sectors-2"}]}]}}
+{"id":"v2-eu-pair-05","formula":{"op":"sub","args":[{"ref":"total-1"},{"op":"add","args":[{"ref":"services-1"},{"ref":"services-2"}]}]}}
