@@ -1,0 +1,306 @@
+"""Validate and evaluate the statistical-comparability benchmark."""
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
+import hashlib
+import json
+from pathlib import Path
+import random
+from subprocess import SubprocessError
+import sys
+from time import perf_counter
+import uuid
+
+from . import budget
+from .compare import compare_runs
+from .dataset import evidence_aliases, load_cases, prompt_for_batch
+from .metrics import score, summarize
+from .models import run_subscription
+from .transport import parse_answer, run_local
+
+
+DATA_ROOT = Path(__file__).resolve().parent / "data"
+
+
+def positive_int(value):
+    parsed = int(value)
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("A positive integer is required.")
+    return parsed
+
+
+def _paths(command):
+    command.add_argument("--data", nargs="+", type=Path)
+    command.add_argument("--distractors", nargs="+", type=Path, default=[])
+
+
+def _write(path, content):
+    pending = path.with_suffix(path.suffix + ".pending")
+    pending.write_text(
+        json.dumps(content, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    pending.replace(path)
+
+
+def _reference(case, view):
+    gold = case["gold"]
+    if view == "question-only":
+        return {"verdict": gold["verdict"]}
+    result = {
+        "verdict": gold["verdict"],
+        "evidence_ids": list(dict.fromkeys(group[0] for group in gold["required_evidence_groups"])),
+        "repair": gold["repair"],
+    }
+    if case.get("numeric_target") is not None:
+        numeric = gold.get("numeric_result")
+        number = Decimal(numeric["value"]) if numeric is not None else None
+        if number is None:
+            result["result"] = None
+        elif number == number.to_integral_value():
+            result["result"] = int(number)
+        else:
+            result["result"] = float(number)
+    return result
+
+
+def _map_evidence(answer, aliases):
+    if not isinstance(answer, dict) or not isinstance(answer.get("evidence_ids"), list):
+        return answer
+    return {
+        **answer,
+        "evidence_ids": [
+            aliases.get(item) if isinstance(item, str) else item
+            for item in answer["evidence_ids"]
+        ],
+    }
+
+
+def _run_batch(args, run_id, index, cases):
+    call_id = f"{run_id}-{index:03d}"
+    started = perf_counter()
+    record = {
+        "call_id": call_id,
+        "cases": [case["id"] for case in cases],
+        "backend": args.backend,
+    }
+    prompt = prompt_for_batch(cases, args.view)
+    record["prompt"] = prompt
+    results = {}
+    reserved = False
+    execution_error = None
+    parse_error = None
+    model_violation = None
+    try:
+        if args.backend in {"reference", "cite-all"}:
+            for case in cases:
+                answer = _reference(case, args.view)
+                if args.backend == "cite-all":
+                    answer["evidence_ids"] = [item["id"] for item in case["evidence"]]
+                results[case["id"]] = answer
+        elif args.backend == "always-valid":
+            results = {
+                case["id"]: {
+                    **_reference(case, args.view), "verdict": "valid",
+                }
+                for case in cases
+            }
+            if args.view == "full":
+                for answer in results.values():
+                    answer.update({"repair": "none", "evidence_ids": []})
+                    if "result" in answer:
+                        answer["result"] = None
+        else:
+            if args.backend == "codex":
+                budget.reserve(args.ledger, call_id, args.model, args.pro_cap)
+                reserved = True
+                response, metadata = run_subscription(
+                    prompt, args.model, args.timeout, args.effort,
+                )
+            else:
+                response, metadata = run_local(
+                    prompt, args.model, args.base_url, args.max_tokens, args.timeout,
+                )
+            record["response"] = response
+            record["model_metadata"] = metadata
+            if metadata.get("tool_types"):
+                model_violation = "The model invoked tools in a closed-evidence run."
+                record["model_violation"] = model_violation
+            else:
+                try:
+                    parsed = parse_answer(response)
+                    if len(cases) == 1:
+                        results = {cases[0]["id"]: parsed}
+                    elif isinstance(parsed, dict):
+                        expected = set(record["cases"])
+                        found = set(parsed)
+                        if found != expected:
+                            record["batch_envelope_error"] = {
+                                "missing_case_ids": sorted(expected - found),
+                                "unexpected_case_ids": sorted(found - expected),
+                            }
+                        results = {case_id: parsed[case_id] for case_id in expected & found}
+                    else:
+                        raise ValueError("Batch response must be keyed by case ID.")
+                except ValueError as exc:
+                    parse_error = str(exc)
+    except (OSError, RuntimeError, ValueError, LookupError, SubprocessError) as exc:
+        execution_error = f"{type(exc).__name__}: {exc}"
+        record["execution_error"] = execution_error
+    finally:
+        if reserved:
+            usage = record.get("model_metadata", {}).get("usage") or {}
+            budget.finish(args.ledger, call_id, execution_error is None, usage)
+    record["elapsed_seconds"] = round(perf_counter() - started, 3)
+    if parse_error:
+        record["parse_error"] = parse_error
+    rows = []
+    for case in cases:
+        case_id = case["id"]
+        raw_answer = results.get(case_id)
+        answer = raw_answer
+        if args.backend in {"local", "codex"} and args.view == "full":
+            aliases = {alias: item["id"] for alias, item in evidence_aliases(case).items()}
+            record.setdefault("evidence_aliases", {})[case_id] = aliases
+            answer = _map_evidence(raw_answer, aliases)
+        row = {
+            "id": case_id, "family": case["family"], "call_id": call_id,
+            "answer": answer, "score": score(case, answer, args.view),
+        }
+        if execution_error:
+            row["execution_error"] = execution_error
+        if parse_error:
+            row["parse_error"] = parse_error
+        elif "batch_envelope_error" in record and case_id not in results:
+            row["parse_error"] = "The batch response omitted this case."
+        if model_violation:
+            row["model_violation"] = model_violation
+        rows.append(row)
+    _write(args.output / f"call-{index:03d}.json", {**record, "rows": rows})
+    return rows
+
+
+def _run(args, cases, paths):
+    if args.backend in {"local", "codex"} and not args.model:
+        raise ValueError("Inference requires a model identifier.")
+    if args.backend == "codex" and not args.model.startswith("gpt-"):
+        raise ValueError("This subscription adapter is configured for the GPT model series.")
+    if args.backend == "cite-all" and args.view != "full":
+        raise ValueError("Cite-all requires full source evidence.")
+    if args.ids is not None:
+        selected = set(args.ids)
+        missing = selected - {case["id"] for case in cases}
+        if missing:
+            raise ValueError(f"Unknown case IDs: {', '.join(sorted(missing))}.")
+        cases = [case for case in cases if case["id"] in selected]
+    if args.seed is not None:
+        random.Random(args.seed).shuffle(cases)
+    if args.limit is not None:
+        cases = cases[:args.limit]
+    chunks = [cases[index:index + args.batch_size] for index in range(0, len(cases), args.batch_size)]
+    if len(chunks) > args.max_calls:
+        raise ValueError(f"Plan needs {len(chunks)} calls with a limit of {args.max_calls}.")
+    if args.backend == "codex":
+        remaining = args.pro_cap - budget.summary(args.ledger)["subscription_calls_reserved"]
+        if len(chunks) > remaining:
+            raise ValueError(f"Plan needs {len(chunks)} calls; {remaining} subscription slots remain.")
+    args.output.mkdir(parents=True, exist_ok=False)
+    run_id = uuid.uuid4().hex
+    _write(
+        args.output / "config.json",
+        {
+            "run_id": run_id,
+            "prompt_protocol": "shared-instructions-v2",
+            "backend": args.backend, "model": args.model, "view": args.view,
+            "effort": args.effort, "batch_size": args.batch_size, "workers": args.workers,
+            "case_ids": [case["id"] for case in cases], "seed": args.seed,
+            "source_hashes": {
+                str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in paths
+            },
+            "expected_batches": len(chunks),
+            "local_output_token_cap": args.max_tokens if args.backend == "local" else None,
+            "timeout_seconds": args.timeout,
+        },
+    )
+    rows = []
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        for offset in range(0, len(chunks), args.workers):
+            wave = chunks[offset:offset + args.workers]
+            jobs = [
+                pool.submit(_run_batch, args, run_id, offset + index + 1, chunk)
+                for index, chunk in enumerate(wave)
+            ]
+            current = [row for job in jobs for row in job.result()]
+            rows.extend(current)
+            if all("execution_error" in row for row in current):
+                break
+    result = summarize(rows, len(cases), args.view)
+    result["view"] = args.view
+    result["batch_envelope_errors"] = sum(
+        "batch_envelope_error" in json.loads(path.read_text(encoding="utf-8"))
+        for path in args.output.glob("call-*.json")
+    )
+    _write(args.output / "summary.json", result)
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    validate = commands.add_parser("validate")
+    _paths(validate)
+    compare = commands.add_parser("compare")
+    compare.add_argument("left", type=Path)
+    compare.add_argument("right", type=Path)
+    budget_command = commands.add_parser("budget")
+    budget_command.add_argument("--ledger", type=Path, default=budget.DEFAULT_LEDGER)
+
+    run = commands.add_parser("run")
+    _paths(run)
+    run.add_argument("--backend", required=True, choices=(
+        "reference", "always-valid", "cite-all", "local", "codex",
+    ))
+    run.add_argument("--output", required=True, type=Path)
+    run.add_argument("--model")
+    run.add_argument("--view", choices=("full", "question-only"), default="full")
+    run.add_argument("--seed", type=int)
+    run.add_argument("--ids", nargs="+")
+    run.add_argument("--limit", type=positive_int)
+    run.add_argument("--batch-size", type=positive_int, default=1)
+    run.add_argument("--max-calls", type=positive_int, default=4)
+    run.add_argument("--workers", type=positive_int, default=1)
+    run.add_argument("--pro-cap", type=positive_int, default=budget.DEFAULT_PRO_CAP)
+    run.add_argument("--ledger", type=Path, default=budget.DEFAULT_LEDGER)
+    run.add_argument("--effort", choices=("low", "medium"), default="low")
+    run.add_argument("--timeout", type=positive_int, default=240)
+    run.add_argument("--max-tokens", type=positive_int, default=384)
+    run.add_argument("--base-url", default="http://127.0.0.1:18731/v1")
+
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "budget":
+            result = budget.summary(args.ledger)
+        elif args.command == "compare":
+            result = compare_runs(args.left, args.right)
+        else:
+            paths = args.data or sorted((DATA_ROOT / "anchored").glob("pilot_*.jsonl"))
+            cases = load_cases(paths, args.distractors)
+            if args.command == "validate":
+                result = {
+                    "cases": len(cases),
+                    "families": dict(sorted(Counter(case["family"] for case in cases).items())),
+                    "verdicts": dict(Counter(case["gold"]["verdict"] for case in cases)),
+                    "sources": sorted({evidence["url"] for case in cases for evidence in case["evidence"]}),
+                }
+            else:
+                result = _run(args, cases, paths + args.distractors)
+    except (OSError, ValueError) as exc:
+        parser.exit(2, f"error: {exc}\n")
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 1 if result.get("execution_errors") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
