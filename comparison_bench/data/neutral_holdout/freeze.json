@@ -1,0 +1,55 @@
+{
+  "version": "2.0.0-neutral-holdout",
+  "data_sha256": "ad4e70d2d9c31f42961e8765da60474c0ee2d37d7372afaae658fc2b4a903b2f",
+  "validation_sha256": {
+    "comparison_bench/data/validation/europe.jsonl": "5380ebc52a016b46431701e5cc8182fe9eddba3d81e180c1985b9e86da7bd2e4",
+    "comparison_bench/data/validation/international.jsonl": "d80062cff38c21f21872421d2f060c085650e0b3734217154c156298aa5a4364",
+    "comparison_bench/data/validation/north_america.jsonl": "afffe115eef780a4b65523b02ea121cb1302d3d64d4179c19481cc27e4f0c313",
+    "comparison_bench/data/validation/wdi.jsonl": "6ffda4d809e171c8348214014c353e522e61e79967a90f669ac7eb05acd95e8a"
+  },
+  "source_product_families": {
+    "swiss_fso_hesta": {
+      "valid": 1,
+      "insufficient": 1,
+      "invalid": 1
+    },
+    "eurostat_municipal_waste_jq": {
+      "invalid": 1,
+      "valid": 1,
+      "insufficient": 1
+    },
+    "abs_regional_population_erp": {
+      "insufficient": 1,
+      "valid": 1,
+      "invalid": 1
+    },
+    "fed_federal_reserve_payments_study": {
+      "invalid": 1,
+      "insufficient": 1,
+      "valid": 1
+    }
+  },
+  "case_count": 12,
+  "numeric_calculable": 7,
+  "expected_null": 5,
+  "seed": 20261215,
+  "batch_size": 6,
+  "reasoning_effort": "low",
+  "key_style": "opaque",
+  "prompt_sha256": {
+    "full": [
+      "17003bf138fdb4121a5a550cabfe7e5ff356f473154cec2a833d9e301e5840fc",
+      "52fc8bf7365d42d0667aa37a61954b5e2bc38f43ece8e35a02822277d2e98047"
+    ],
+    "question-only": [
+      "e40df394892f07aa87562372f4942816fc5d087832916373d7fe5af43f3772c7",
+      "c7c956be0275a16d1e1a95202ac8ede2b8b6ba643b8b49203815c2cae685075b"
+    ]
+  },
+  "registered_analyses": [
+    "Sol minus Luna direct strict on all 12 held-out cases",
+    "Full minus question-only verdict agreement within each GPT model on the same 12 cases"
+  ],
+  "independent_review": "Seven numeric outputs independently verified. Opportunity to clarify settlement terminology and the combined incineration category addressed before freezing.",
+  "scope": "Small prospective source-product holdout. Report paired counts separately from V1 and V2 post hoc diagnostics."
+}

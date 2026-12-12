@@ -129,4 +129,4 @@ python3 scripts/import_claude_delivery.py /path/to/exchange MODEL_ID RUN_ID \
 python3 scripts/report_cross_vendor.py
 ~~~
 
-The [V2 question and evidence pilot](comparison_bench/data/diagnostic_v2/) keeps diagnostic revisions separate from the 120-case V1 freeze.
+The [V2 question and evidence pilot](comparison_bench/data/diagnostic_v2/) keeps diagnostic revisions separate from the 120-case V1 freeze. The [12-case neutral holdout](comparison_bench/data/neutral_holdout/) has its own fingerprint, prompt hashes, and analysis plan.

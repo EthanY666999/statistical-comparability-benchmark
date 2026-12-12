@@ -1,4 +1,4 @@
-# GPT evaluation of statistical comparability
+# Statistical comparability evaluation results
 
 The primary comparison used 90 individually authored questions from 20 official statistical products. GPT-6.2 Sol passed the complete rubric on 68/90 and GPT-6 Luna on 39/90. Their matched difference was **32.2 percentage points**, with a 95% source-cluster bootstrap interval of **22.5 to 41.9**. GPT-6.1 Terra passed 71/90. Correct verdicts alone occupied a much narrower range of 74–83/90. [Frozen study design](STUDY.md)
 
@@ -65,6 +65,38 @@ An agent re-annotation sampled 30 authored cases with four valid, four invalid, 
 
 Post hoc scoring applied a half-display-step tolerance to 12 explicitly rounded European decimal targets and, separately, to the solar energy unit-conversion target. Exact reported counts and the minimum-attendance threshold stayed fixed. Neither tolerance change moved any of the five full-evidence conditions' strict or numeric scores. Allowing both defensible verdict readings on the disputed NHS item changed Sol direct from 68 to 69, Terra direct from 71 to 72, and Sol program from 67 to 68 strict passes. This sensitivity leaves the frozen main counts intact. [Sensitivity scorer](../scripts/report_rounding_sensitivity.py)
 
+Reviewers inspected the repair tags, evidence groups, optional passages, and numeric intent for all 120 cases. Applying supported repair and citation alternatives jointly changed the authored strict counts to 43 for Luna direct, 72 for 6.2 Sol direct, and 73 for Terra direct. The Sol–Luna difference stayed at 32.2 points. Repair-only and citation-only variants gave 33.3 and 31.1 points, respectively. For one item, accepting the aspirational policy passage as optional allowed an oracle that cited all passages to pass. We tested that alternative separately. [Adjudication rules](V1_RUBRIC_SENSITIVITY.json) · [Saved-reply rescoring](../scripts/report_rubric_sensitivity.py)
+
+The WDI generator reproduced the frozen 30 items byte-for-byte from the archived observations. In two of the electricity cases, the subgroup and national access percentages all happen to be 100%. An intentionally incorrect formula can multiply subgroup rates by national totals and produce the same number. The frozen formula condition verifies a supported citation set and arithmetic agreement and lacks an explicit operand-role check for this collision. A sensitivity enforcing use of national rates changed none of the observed program scores. Reported direct numbers do not expose operand choice.
+
 ## Development difficulty
 
 Successive small development rounds added several linked official observations, then bounds, rounded estimates, overlapping margins, and multi-period chains. On the fifth round of 12 new questions from nine source products, strict counts were 2/12 for Luna, 8/12 for Terra, and 11/12 for 6.2 Sol. Their verdict counts were 8/12, 11/12, and 12/12, and calculable results were 0/10, 7/10, and 10/10. There were no parse or transport failures. This shows remaining headroom in strict evaluation on development items. Model rankings and headline performance come from the separately frozen formal cases.
+
+## Neutral wording and evidence changes
+
+The V2 wording diagnostic rewrites 12 V1 questions with outputs, labels, evidence, and order held fixed. Luna and 6.2 Sol each matched 9/12 full-packet verdicts in the question-only view under both wordings. Under full evidence, both models gave 8/12 correct verdicts with each wording. Luna strict rose from 3/12 to 5/12, and Sol stayed at 7/12. Equal counts can mask different errors. For Luna question-only, two cases became correct after the rewrite and two went the other way. The exact Europe opener cue motivated the rewrite. These 12 results leave the effect of wording on verdict accuracy uncertain.
+
+In five matched evidence pairs, the question and requested quantity were identical. One official passage changed the identifiability or comparability of the target. Full evidence gave correct verdicts on both arms in two pairs for Luna and three for Sol. Each passed both arms under the full rubric in two pairs. Sol's question-only prediction matched all five originals and zero substitutions. Luna matched one original and three substitutions. Each question-only response was shared across its two identical questions. All 14 scenario runs completed with zero parse and transport failures. [V2 diagnostic design](../comparison_bench/data/diagnostic_v2/)
+
+### Prospective neutral holdout
+
+The 12 separately frozen questions shared an identical neutral final sentence and came from four previously unused source products. There were four supported, four invalid, and four insufficient analyses. Independent review reproduced all seven numeric values before the freeze. The study used opaque position IDs and verified each saved request against its registered prompt hash. All four conditions evaluated 12/12 with zero parse or transport failures.
+
+| Model | Question-only verdict / 12 | Full verdict / 12 | Full strict / 12 | Calculable value / 7 |
+| --- | ---: | ---: | ---: | ---: |
+| Luna | 6 | 7 | 3 | 3 |
+| 6.2 Sol | 8 | 11 | 10 | 7 |
+
+In the registered paired strict comparison, Sol alone passed seven questions, both models passed three, and neither passed two. Sol's full-evidence condition improved on its question-only verdict on three items, with zero changes in the other direction. Luna gained two and lost one. Four source products constrain the precision and generalizability of this estimate. The holdout provides evidence that the model separation extends beyond the original question-template cue. [Holdout protocol and freeze](../comparison_bench/data/neutral_holdout/) · [Holdout reporter](../scripts/report_neutral_holdout.py)
+
+## Claude Desktop subagent exploration
+
+Sonnet and Opus separately completed the same 120 position-ID packets. Codex verified all 40 authorized batch records, including the exact Read payload and handback reply, and recomputed 240 scores. Each model evaluated 120/120 with zero final transport failures, zero parse failures, and zero observed tool invocations beyond the route's required Read and return calls. The initial standalone CLI command stopped at authentication before a model call. Batch 001 was then authorized under a new desktop command.
+
+| Desktop subagent | Authored verdict / 90 | Authored verdict and repair / 90 | Authored coverage / 90 | Authored precision / 90 | Authored calculable / 55 | Authored strict / 90 | WDI strict / 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Claude Sonnet 5.5 | 89 | 80 | 85 | 86 | 54 | 72 | 23 |
+| Claude Opus 5.5 | 83 | 76 | 84 | 89 | 54 | 70 | 28 |
+
+Both variants returned the required null on all 34 uncomputable numeric targets. Sonnet had the higher authored verdict count and Opus the higher WDI strict count. The workflow uses an Agent wrapper, tool-mediated prompt delivery, and inherited system instructions. The resulting metrics describe this workflow and are reported separately from direct GPT comparisons. [Interface protocol](STUDY.md#cross-vendor-evaluation)

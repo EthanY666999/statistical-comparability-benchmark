@@ -1,0 +1,283 @@
+{
+  "scope": "Post hoc rubric variations reviewed without modifying the frozen corpus",
+  "reviewed_cases": 120,
+  "rules": [
+    {
+      "id": "val-eu-shares-norway",
+      "reason": "The operation is incorrect clipping. Removing the cap and computing reported ratio minus 100 directly returns the stated target, with the method citation still required.",
+      "profile": "repair",
+      "repair_add": [
+        "correct_operation"
+      ]
+    },
+    {
+      "id": "val-eu-shares-linear-pace",
+      "reason": "Explore only as a separate citation sensitivity. Its stated aspirational status can directly justify the target choice, but with three passages it also admits cite-all.",
+      "profile": "optional_aspiration",
+      "optional_add": [
+        "aspiration"
+      ]
+    },
+    {
+      "id": "val-eu-ecb-stock-flow",
+      "reason": "Use only genuine October new-agreement flows for both products instead of combining a stock with a flow.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis"
+      ]
+    },
+    {
+      "id": "val-eu-ecb-composite",
+      "reason": "An explicit caution about subcomponent changes or the numerical mismatch both independently refute this operation; the published composite remains mandatory for the answer.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "bands",
+          "weights"
+        ],
+        [
+          "composite"
+        ]
+      ],
+      "optional_add": []
+    },
+    {
+      "id": "val-eu-ecb-maturity",
+      "reason": "The band already explicitly states the relevant statistical dimension. The generic definition can corroborate it without becoming a separate coverage gate.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "band"
+        ]
+      ],
+      "optional_add": [
+        "definition"
+      ]
+    },
+    {
+      "id": "val-eu-labor-self-employment",
+      "reason": "A valid repair can explicitly use matched LFS employment and employee count changes on the same age and residence basis or directly use the LFS self-employment count.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis"
+      ]
+    },
+    {
+      "id": "val-eu-nhs-admission-denominator",
+      "reason": "Use a matched count of emergency admissions via A&E with the compatible reporting window and outcome definition.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis"
+      ]
+    },
+    {
+      "id": "val-eu-nhs-trial-cohort",
+      "reason": "The decisive source passage identifies the affected trusts, period and re-entry, while the question already specifies both comparison periods. The numerical headline terms do not establish any matching-cohort rate.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "coverage"
+        ]
+      ],
+      "optional_add": [
+        "old-rate",
+        "new-rate"
+      ]
+    },
+    {
+      "id": "val-eu-housing-cohort",
+      "reason": "Align the denominator and numerator to the same recorded social-rent start cohort and ascertain calendar-year completion among those starts.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis"
+      ]
+    },
+    {
+      "id": "val-eu-housing-funding-overlap",
+      "reason": "The original annual total already includes the part-grant units. Using that official total directly avoids the same duplication, and the numeric answer remains the requested overstatement.",
+      "profile": "repair",
+      "repair_add": [
+        "use_published_aggregate"
+      ]
+    },
+    {
+      "id": "val-eu-migration-first-arrivals",
+      "reason": "Restrict to a first-entries population and a migration status defined at the time of arrival. The missing records still preclude a numeric result.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis"
+      ]
+    },
+    {
+      "id": "international-08",
+      "reason": "Subscription records versus unique people is explicit in sub5. The density validates why an additional reported input cannot repair the coverage intersection.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "cover"
+        ],
+        [
+          "sub5"
+        ]
+      ],
+      "optional_add": [
+        "suball"
+      ]
+    },
+    {
+      "id": "international-16",
+      "reason": "The independent capacity and generation passages already provide their periods and unsuitability for the stated target; date explicitly corroborates that interpretation.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "current"
+        ],
+        [
+          "output"
+        ]
+      ],
+      "optional_add": [
+        "date"
+      ]
+    },
+    {
+      "id": "international-23",
+      "reason": "The old and recent passages explicitly distinguish report editions and recent identifies a consistent same-edition series; the method reminder is additional support.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "old"
+        ],
+        [
+          "recent"
+        ]
+      ],
+      "optional_add": [
+        "revision"
+      ]
+    },
+    {
+      "id": "international-26",
+      "reason": "Both describe aligning the statistical coverage with the requested BOP total. Continue requiring the bop passage, other frozen anchors, and the matched 34.65 result.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis",
+        "harmonize_definition"
+      ]
+    },
+    {
+      "id": "international-29",
+      "reason": "The quarterly rates establish the missing base weighting problem. The full-year amount cannot recover the two prior-year quarters or their ratio.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "quarters"
+        ]
+      ],
+      "optional_add": [
+        "annual"
+      ]
+    },
+    {
+      "id": "validation-na-nrc-02",
+      "profile": "repair",
+      "repair_add": [
+        "correct_operation"
+      ],
+      "reason": "Taking the difference of the two released unadjusted stock values corrects the operation directly."
+    },
+    {
+      "id": "validation-na-fhwa-05",
+      "profile": "evidence",
+      "groups": [
+        [
+          "california"
+        ],
+        [
+          "occupancy"
+        ]
+      ],
+      "optional_add": [
+        "national"
+      ],
+      "reason": "State volume plus the occupancy requirement support abstention; the nationwide packet cannot resolve route occupancy."
+    },
+    {
+      "id": "wdi-exports-05",
+      "reason": "The source definition establishes the relevant measurement-granularity limitation. The two observed aggregate values make the argument concrete without resolving the missing data.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "mth-6"
+        ]
+      ],
+      "optional_add": [
+        "obs-1",
+        "obs-2"
+      ]
+    },
+    {
+      "id": "wdi-urban-05",
+      "reason": "The source definition establishes the relevant measurement-granularity limitation. The two observed aggregate values make the argument concrete without resolving the missing data.",
+      "profile": "evidence",
+      "groups": [
+        [
+          "mth-6"
+        ]
+      ],
+      "optional_add": [
+        "obs-1",
+        "obs-2"
+      ]
+    },
+    {
+      "id": "wdi-cpi-02",
+      "reason": "Rebase each national CPI to 2023 = 100, then subtract 2024 rebased readings. This exactly yields the gap in growth rates while preserving both local baskets.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis"
+      ]
+    },
+    {
+      "id": "wdi-cpi-03",
+      "reason": "Rebase each national CPI to 2023 = 100, then subtract 2024 rebased readings. This exactly yields the gap in growth rates while preserving both local baskets.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis"
+      ]
+    },
+    {
+      "id": "wdi-cpi-05",
+      "reason": "Rebase each national CPI to 2023 = 100, then subtract 2024 rebased readings. This exactly yields the gap in growth rates while preserving both local baskets.",
+      "profile": "repair",
+      "repair_add": [
+        "use_common_basis"
+      ]
+    },
+    {
+      "id": "wdi-electricity-03",
+      "profile": "operand_role",
+      "disallowed_input_evidence": [
+        "obs-5",
+        "obs-6"
+      ],
+      "reason": "All national and subgroup rates shown are 100%, so the two formulas produce exactly the same number. The original program grader accepts the wrong subgroup-by-total formula when all cited evidence is otherwise valid. The alternative is a source-role diagnostic; the direct result has no executable operand trace."
+    },
+    {
+      "id": "wdi-electricity-04",
+      "profile": "operand_role",
+      "disallowed_input_evidence": [
+        "obs-5",
+        "obs-6"
+      ],
+      "reason": "All national and subgroup rates shown are 100%, so the two formulas produce exactly the same number. The original program grader accepts the wrong subgroup-by-total formula when all cited evidence is otherwise valid. The alternative is a source-role diagnostic; the direct result has no executable operand trace."
+    }
+  ],
+  "review_decisions": {
+    "kept_verdict_repair_vocabulary": true,
+    "audit_proposals_excluded_for_incompatible_repair_tag": [
+      "validation-na-bls-05",
+      "validation-na-cis-01"
+    ]
+  }
+}
