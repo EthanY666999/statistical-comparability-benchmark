@@ -80,3 +80,19 @@ The question-only condition tests whether a model can predict the full-packet ve
 - Evaluated-case metrics exclude infrastructure errors. Planned-case rates count any uncompleted case as zero and are accompanied by attempted, evaluated, failed, and unattempted counts. Malformed answers and tool-policy violations remain model failures.
 - The strict metric combines response format, verdict, repair, applicable numeric result, and evidence selection. Report verdict and numeric performance separately. A proposed value can appear in the question, so a correct number alone cannot establish grounded reasoning.
 - Use the same batch size and case order when comparing models. Optional context passages are from real sources. Their displayed IDs and order are independent of the annotation roles.
+
+## Frozen validation matrix
+
+The formal pack has 120 cases. The 90 individually authored cases are the primary cohort. The 30 World Development Indicators cases are a templated transfer cohort and are resampled as one source cluster. Each full-evidence condition receives the same official snippets and measurement catalog. Program mode returns a bounded arithmetic expression whose cited inputs are checked before Decimal execution.
+
+~~~sh
+python3 -m comparison_bench validate --data comparison_bench/data/validation/*.jsonl
+python3 -m comparison_bench.experiment freeze --output runs/formal \
+  --development comparison_bench/data/anchored/*.jsonl
+python3 -m comparison_bench.experiment run --output runs/formal \
+  --conditions luna-direct terra-direct sol-direct luna-program sol-program luna-question-only
+python3 -m comparison_bench.study runs/formal/luna-direct runs/formal/sol-direct \
+  --metric strict --subset authored
+~~~
+
+Pass the additional development paths when reproducing a study that used those paths. The manifest checks corpus and code fingerprints before running. A resumed run retains previous transport attempts and leaves scored responses intact. To launch the local conditions, start the Mac server with 8,192 context tokens and use qwen-direct and qwen-program. The WDI generator takes unmodified Indicators API responses. The frozen JSONL contains the exact evidence values used for evaluation.

@@ -3,13 +3,14 @@
 from collections import Counter
 from decimal import Decimal, DecimalException
 
-from .dataset import REPAIRS, VERDICTS
+from .dataset import REPAIRS, VERDICTS, measurement_aliases
+from .formula import evaluate_formula
 
 
 def _numeric_correct(answer, gold):
     if gold is None:
         return answer is None
-    if type(answer) not in (int, float):
+    if type(answer) not in (int, float, Decimal):
         return False
     try:
         result = Decimal(str(answer))
@@ -78,6 +79,47 @@ def _accuracy(rows, predicate):
     return sum(predicate(row) for row in rows) / len(rows) if rows else None
 
 
+def score_program(case, answer):
+    """Score the same target after executing an expression with cited input data."""
+    if case.get("numeric_target") is None:
+        return score(case, answer)
+    fields = answer if isinstance(answer, dict) else {}
+    mapped = dict(fields)
+    expected = {"verdict", "evidence_ids", "repair", "formula"}
+    valid_formula = set(fields) == expected
+    trace = {"value": None, "input_evidence_ids": []}
+    provenance = False
+    mapped.pop("formula", None)
+    mapped.pop("result", None)
+    if valid_formula:
+        try:
+            measurements = measurement_aliases(case)
+            result, references = evaluate_formula(fields["formula"], measurements)
+            anchors = {measurements[key]["evidence_id"] for key in references}
+            trace = {
+                "value": str(result) if result is not None else None,
+                "input_evidence_ids": sorted(anchors),
+            }
+            citations = fields.get("evidence_ids")
+            provenance = (
+                isinstance(citations, list)
+                and all(isinstance(item, str) for item in citations)
+                and anchors.issubset(citations)
+            )
+            mapped["result"] = result
+        except ValueError as exc:
+            valid_formula = False
+            trace["error"] = str(exc)
+    else:
+        trace["error"] = "An expression answer must contain exactly verdict, evidence_ids, repair and formula."
+    grade = score(case, mapped)
+    grade["core_strict_pass"] = grade["strict_pass"]
+    grade["checks"].update({"formula_valid": valid_formula, "formula_provenance": provenance})
+    grade["strict_pass"] = all(grade["checks"].values())
+    grade["formula_trace"] = trace
+    return grade
+
+
 def summarize(rows, planned, view):
     evaluated = [row for row in rows if "execution_error" not in row]
     labels = Counter(row["score"]["gold_verdict"] for row in evaluated)
@@ -124,6 +166,7 @@ def summarize(rows, planned, view):
     numeric = [row for row in evaluated if "numeric_result" in row["score"]["checks"]]
     calculable = [row for row in numeric if row["score"]["has_calculable_target"]]
     strict = sum(row["score"]["strict_pass"] for row in evaluated)
+    program_rows = [row for row in numeric if "formula_valid" in row["score"]["checks"]]
     return {
         **common,
         "verdict_and_repair_accuracy": _accuracy(evaluated, lambda r: r["score"]["verdict_and_repair"]),
@@ -138,4 +181,11 @@ def summarize(rows, planned, view):
         "calculable_target_accuracy": _accuracy(
             calculable, lambda r: r["score"]["checks"]["numeric_result"]
         ),
+        **({
+            "formula_answers": len(program_rows),
+            "expression_failures": sum(not row["score"]["checks"]["formula_valid"] for row in program_rows),
+            "formula_provenance_pass_rate": _accuracy(
+                program_rows, lambda row: row["score"]["checks"]["formula_provenance"]
+            ),
+        } if program_rows else {}),
     }

@@ -4,10 +4,12 @@ import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+import fcntl
 import hashlib
 import json
 from pathlib import Path
 import random
+import shutil
 from subprocess import SubprocessError
 import sys
 from time import perf_counter
@@ -16,7 +18,7 @@ import uuid
 from . import budget
 from .compare import compare_runs
 from .dataset import evidence_aliases, load_cases, prompt_for_batch
-from .metrics import score, summarize
+from .metrics import score, score_program, summarize
 from .models import run_subscription
 from .transport import parse_answer, run_local
 
@@ -78,15 +80,18 @@ def _map_evidence(answer, aliases):
     }
 
 
-def _run_batch(args, run_id, index, cases):
+def _run_batch(args, run_id, index, cases, retry_id=None):
     call_id = f"{run_id}-{index:03d}"
+    if retry_id is not None:
+        call_id += f"-retry-{retry_id}"
     started = perf_counter()
     record = {
         "call_id": call_id,
         "cases": [case["id"] for case in cases],
         "backend": args.backend,
     }
-    prompt = prompt_for_batch(cases, args.view)
+    numeric_mode = getattr(args, "numeric_mode", "direct")
+    prompt = prompt_for_batch(cases, args.view, numeric_mode)
     record["prompt"] = prompt
     results = {}
     reserved = False
@@ -167,7 +172,8 @@ def _run_batch(args, run_id, index, cases):
             answer = _map_evidence(raw_answer, aliases)
         row = {
             "id": case_id, "family": case["family"], "call_id": call_id,
-            "answer": answer, "score": score(case, answer, args.view),
+            "answer": answer,
+            "score": score_program(case, answer) if numeric_mode == "program" else score(case, answer, args.view),
         }
         if execution_error:
             row["execution_error"] = execution_error
@@ -189,6 +195,10 @@ def _run(args, cases, paths):
         raise ValueError("This subscription adapter is configured for the GPT model series.")
     if args.backend == "cite-all" and args.view != "full":
         raise ValueError("Cite-all requires full source evidence.")
+    if args.numeric_mode == "program" and (args.view != "full" or args.backend not in {"local", "codex"}):
+        raise ValueError("Program mode requires a model backend and full evidence.")
+    if args.numeric_mode == "program" and any("measurements" not in case for case in cases):
+        raise ValueError("Program mode requires measurement catalogs, including an empty list when applicable.")
     if args.ids is not None:
         selected = set(args.ids)
         missing = selected - {case["id"] for case in cases}
@@ -202,17 +212,12 @@ def _run(args, cases, paths):
     chunks = [cases[index:index + args.batch_size] for index in range(0, len(cases), args.batch_size)]
     if len(chunks) > args.max_calls:
         raise ValueError(f"Plan needs {len(chunks)} calls with a limit of {args.max_calls}.")
-    if args.backend == "codex":
-        remaining = args.pro_cap - budget.summary(args.ledger)["subscription_calls_reserved"]
-        if len(chunks) > remaining:
-            raise ValueError(f"Plan needs {len(chunks)} calls; {remaining} subscription slots remain.")
-    args.output.mkdir(parents=True, exist_ok=False)
-    run_id = uuid.uuid4().hex
-    _write(
-        args.output / "config.json",
-        {
-            "run_id": run_id,
-            "prompt_protocol": "shared-instructions-v2",
+    config = {
+            "run_id": uuid.uuid4().hex,
+            "prompt_protocol": (
+                "measurements-v4" if any("measurements" in case for case in cases) else "shared-instructions-v2"
+            ),
+            "numeric_mode": args.numeric_mode,
             "backend": args.backend, "model": args.model, "view": args.view,
             "effort": args.effort, "batch_size": args.batch_size, "workers": args.workers,
             "case_ids": [case["id"] for case in cases], "seed": args.seed,
@@ -222,26 +227,67 @@ def _run(args, cases, paths):
             "expected_batches": len(chunks),
             "local_output_token_cap": args.max_tokens if args.backend == "local" else None,
             "timeout_seconds": args.timeout,
-        },
-    )
+    }
+    args.output.mkdir(parents=True, exist_ok=args.resume)
+    with (args.output / ".run-lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError("An evaluator is already writing that run directory.") from exc
+        path = args.output / "config.json"
+        if args.resume:
+            previous = json.loads(path.read_text(encoding="utf-8"))
+            if {k: v for k, v in config.items() if k != "run_id"} != {
+                k: v for k, v in previous.items() if k != "run_id"
+            }:
+                raise ValueError("A resumed run must use its original choices, inputs and case order.")
+            config = previous
+        else:
+            _write(path, config)
+        return _execute(args, config["run_id"], chunks, len(cases))
+
+
+def _execute(args, run_id, chunks, planned_cases):
+    pending = []
     rows = []
+    history = args.output / "transport-history"
+    for index, chunk in enumerate(chunks, start=1):
+        path = args.output / f"call-{index:03d}.json"
+        if path.exists():
+            previous = json.loads(path.read_text(encoding="utf-8"))
+            expected_ids = [case["id"] for case in chunk]
+            if previous["cases"] != expected_ids:
+                raise ValueError(f"Saved batch {index} differs from the frozen case grouping.")
+            if "execution_error" not in previous:
+                rows.extend(previous["rows"])
+                continue
+            history.mkdir(exist_ok=True)
+            shutil.copyfile(path, history / f"{previous['call_id']}.json")
+        # A fresh retry identifier also avoids reusing a slot from a process that was interrupted.
+        attempt = uuid.uuid4().hex[:12] if args.resume else None
+        pending.append((index, chunk, attempt))
+    if args.backend == "codex":
+        remaining = args.pro_cap - budget.summary(args.ledger)["subscription_calls_reserved"]
+        if len(pending) > remaining:
+            raise ValueError(f"Plan needs {len(pending)} calls; {remaining} subscription slots remain.")
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        for offset in range(0, len(chunks), args.workers):
-            wave = chunks[offset:offset + args.workers]
+        for offset in range(0, len(pending), args.workers):
+            wave = pending[offset:offset + args.workers]
             jobs = [
-                pool.submit(_run_batch, args, run_id, offset + index + 1, chunk)
-                for index, chunk in enumerate(wave)
+                pool.submit(_run_batch, args, run_id, index, chunk, attempt)
+                for index, chunk, attempt in wave
             ]
             current = [row for job in jobs for row in job.result()]
             rows.extend(current)
             if all("execution_error" in row for row in current):
                 break
-    result = summarize(rows, len(cases), args.view)
+    result = summarize(rows, planned_cases, args.view)
     result["view"] = args.view
     result["batch_envelope_errors"] = sum(
         "batch_envelope_error" in json.loads(path.read_text(encoding="utf-8"))
         for path in args.output.glob("call-*.json")
     )
+    result["retained_transport_failure_attempts"] = len(list(history.glob("*.json")))
     _write(args.output / "summary.json", result)
     return result
 
@@ -263,8 +309,10 @@ def main(argv=None):
         "reference", "always-valid", "cite-all", "local", "codex",
     ))
     run.add_argument("--output", required=True, type=Path)
+    run.add_argument("--resume", action="store_true", help="Retry missing or infrastructure-failed batches without rerunning scored cases.")
     run.add_argument("--model")
     run.add_argument("--view", choices=("full", "question-only"), default="full")
+    run.add_argument("--numeric-mode", choices=("direct", "program"), default="direct")
     run.add_argument("--seed", type=int)
     run.add_argument("--ids", nargs="+")
     run.add_argument("--limit", type=positive_int)

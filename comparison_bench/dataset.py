@@ -5,6 +5,7 @@ import json
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
+from .formula import CONSTANTS, OPERATIONS
 from .transport import parse_answer
 
 
@@ -32,8 +33,8 @@ def _text(value, context):
 
 def _validate(case):
     case_fields = ("id", "family", "question", "evidence", "gold", "annotation_note")
-    if isinstance(case, dict) and "numeric_target" in case:
-        case_fields += ("numeric_target",)
+    if isinstance(case, dict):
+        case_fields += tuple(field for field in ("numeric_target", "measurements") if field in case)
     _keys(case, case_fields, "case")
     for field in ("id", "family", "question", "annotation_note"):
         _text(case[field], field)
@@ -51,6 +52,25 @@ def _validate(case):
         if urlsplit(item["url"]).scheme != "https" or not urlsplit(item["url"]).hostname:
             raise ValueError("Evidence must have a public HTTPS source.")
         ids.add(item["id"])
+
+    measurements = case.get("measurements", [])
+    if not isinstance(measurements, list):
+        raise ValueError("measurements must be a list.")
+    measurement_ids = set()
+    for item in measurements:
+        fields = ("id", "evidence_id", "value", "unit", "meaning")
+        _keys(item, fields, "measurement")
+        for field in fields:
+            _text(item[field], f"measurement {field}")
+        if item["id"] in measurement_ids or item["evidence_id"] not in ids:
+            raise ValueError("Measurement repeats an ID or cites missing evidence.")
+        try:
+            number = Decimal(item["value"])
+        except InvalidOperation as exc:
+            raise ValueError("Measurement value must be a decimal string.") from exc
+        if not number.is_finite() or (number and abs(number.adjusted()) > 40):
+            raise ValueError("A measurement must be finite and within the numeric range.")
+        measurement_ids.add(item["id"])
 
     gold = case["gold"]
     gold_fields = ("verdict", "required_evidence_groups", "repair")
@@ -149,6 +169,14 @@ def evidence_aliases(case):
     return {f"e{index:02d}": item for index, item in enumerate(ordered, start=1)}
 
 
+def measurement_aliases(case):
+    ordered = sorted(
+        case.get("measurements", []),
+        key=lambda item: hashlib.sha256(f"{case['id']}\nmeasurement\n{item['id']}".encode()).digest(),
+    )
+    return {f"m{index:02d}": item for index, item in enumerate(ordered, start=1)}
+
+
 def _packet(case, view):
     context = {"proposed_analysis": case["question"]}
     if view == "full":
@@ -157,10 +185,17 @@ def _packet(case, view):
         ]
         if case.get("numeric_target") is not None:
             context["numeric_result_requested"] = case["numeric_target"]
+        if "measurements" in case:
+            excerpts = {item["id"]: alias for alias, item in evidence_aliases(case).items()}
+            context["measurements"] = [
+                {"id": alias, "evidence_id": excerpts[item["evidence_id"]],
+                 "value": item["value"], "unit": item["unit"], "meaning": item["meaning"]}
+                for alias, item in measurement_aliases(case).items()
+            ]
     return context
 
 
-def prompt_for_batch(cases, view):
+def prompt_for_batch(cases, view, numeric_mode="direct"):
     if view == "question-only":
         purpose = (
             "Predict the label a reviewer who has the source excerpts would give the statistical "
@@ -190,11 +225,27 @@ def prompt_for_batch(cases, view):
             "convert_units (ordinary numeric or currency conversion without changing the metric), "
             "correct_operation (use the appropriate calculation), use_published_aggregate (use "
             "the official aggregate when components cannot be combined as proposed).\n"
-            "- result: include this field only when the case specifies numeric_result_requested. "
-            "Return the numeric result as a JSON number in the specified units, using the "
-            "repaired calculation when possible. Return null when the excerpts cannot determine "
-            "that exact quantity."
         )
+        if numeric_mode == "program":
+            operations = ", ".join(OPERATIONS)
+            constants = ", ".join(CONSTANTS)
+            answer += (
+                "- formula: include only when numeric_result_requested is present. Write an "
+                "arithmetic expression for the requested result or a repaired result, when "
+                "available. Return null if the excerpts cannot establish that quantity. "
+                'Use {"ref":"m01"} for a measured value, {"const":"100"} for a conversion, '
+                'and {"op":"div","args":[{"ref":"m01"},{"ref":"m02"}]} for an operation. '
+                f"Operations: {operations}. Constants: {constants}. For round, use a value "
+                "then the number of decimal places. "
+                "Use only measurement IDs in the packet and cite their corresponding evidence IDs."
+            )
+        else:
+            answer += (
+                "- result: include this field only when the case specifies numeric_result_requested. "
+                "Return the numeric result as a JSON number in the specified units, using the "
+                "repaired calculation when possible. Return null when the excerpts cannot determine "
+                "that exact quantity."
+            )
     if len(cases) == 1:
         shape = "Return exactly one JSON object containing the case answer."
         packet = _packet(cases[0], view)
