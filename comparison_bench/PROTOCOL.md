@@ -6,7 +6,7 @@
 
 当前经审核的试点有 24 题，覆盖 16 个来源产品和统计主题组。参考标签包括 9 项可支持、10 项不可支持和 5 项证据不足。题目及来源摘述来自公开官方发布，出处保存在数据中，评测以冻结证据包为准。题目来自有意选取的统计用例，模型结果用于检查任务、参考答案和评分的可用性，样本规模和分组限制了总体推断。 [试点数据](data/anchored/) · [来源与近邻研究](RELATED_WORK.md)
 
-工作假设是，模型可能在单个值和简单算术都正确的情况下，仍混用统计口径。拟检验的贡献是把**比较是否成立、方法上的修复是否正确、数值是否可复核**放在同一证据任务中，并用多种真实统计方法诊断错误。单字段替换和局部对照可辅助定位错误。引文核验、近似数值干扰、时间适用性和拒答已有直接先例。 [FRED-SemBench](https://aclanthology.org/2026.finnlp-1.19/) · [TSVer](https://aclanthology.org/2025.emnlp-main.1519/) · [Beyond Fabrication](https://arxiv.org/abs/2610.38691) · [ACL 2026 DeepFact](https://aclanthology.org/2026.acl-long.1586/)
+工作假设是，模型可能在单个值和简单算术都正确的情况下，仍混用统计口径。拟检验的贡献是把**比较是否成立、方法上的修复是否正确、数值是否可复核**放在同一证据任务中，并用多种真实统计方法诊断错误。单字段替换和局部对照可辅助定位错误。引文核验、近似数值干扰、时间适用性和拒答已有直接先例。 [AI4OfficialStats](https://cran.csail.mit.edu/web/packages/AI4OfficialStats/AI4OfficialStats.pdf) · [FRED-SemBench](https://aclanthology.org/2026.finnlp-1.19/) · [TSVer](https://aclanthology.org/2025.emnlp-main.1519/) · [Beyond Fabrication](https://arxiv.org/abs/2610.38691) · [ACL 2026 DeepFact](https://aclanthology.org/2026.acl-long.1586/)
 
 每题记录拟核验的精确声明、数值单位、官方发布版本及表格或方法学位置。审核时复算原运算和可行的修复，区分基于同口径证据的反驳、已知的口径不相容和缺少关键信息。需要精确数值的题使用公布精度及预先固定的容差。可用不同来源证明同一必要事实时，记录等价证据组。可达到同一指定结果的统计修复可以并列接受。
 

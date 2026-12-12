@@ -9,6 +9,7 @@
 | 研究 | 已有贡献与本题边界 |
 | --- | --- |
 | FRED-SemBench，FinNLP 2026 workshop | 以 200 个经过选择的 FRED 概念问题评测是否选对序列、转换、单位和时间口径，并检查覆盖、澄清和拒答。公开数据含版本、原始观测和推导。这是最接近的官方统计数据先例。候选题要把给定、各自正确的两个数值固定下来，研究证据能否支持明确的跨数值推断，以及能否找到可执行的同口径替代。 [论文](https://aclanthology.org/2026.finnlp-1.19/) · [数据](https://huggingface.co/datasets/wangjinh/FRED-SemBench/viewer) |
+| AI4OfficialStats，CRAN 2026 工具 | 提供官方数据连接、结构化声明核验、单位及统计转换审计、来源记录和压力测试。官方统计核验与可执行检查均有先例。本项目把两项观测已核对后的特定比较及修复作为评测对象，并用同一证据协议报告跨来源主题的实际表现。 [工具手册](https://cran.csail.mit.edu/web/packages/AI4OfficialStats/AI4OfficialStats.pdf) |
 | TSVer，EMNLP 2025 主会；QuanTemp，SIGIR 2024 主会 | TSVer 用 304 条真实声明和 400 条时间序列，标注相关时间范围、结论与证据理由。QuanTemp 已覆盖比较、统计、区间和时间型数值声明。两者直接限制了对“第一次做数值比较核验”或“第一次做时间序列证据定位”的主张。需要区分对数值运算结果的核验与对统计方法是否允许该运算承担声明含义的核验。 [TSVer](https://aclanthology.org/2025.emnlp-main.1519/) · [QuanTemp](https://doi.org/10.1145/3626772.3657874) |
 | Beyond Fabrication，2026 年 10 月预印本 | 人工标注 256 条数值声明，发现约五分之四不受支持的声明引用了可在原始产物中找到、却属于别的实验、指标或 run 的值。用数值干扰项和上下文确定性规则做溯源验证。保留相同数字、替换其指向对象已有直接先例。 [论文](https://arxiv.org/abs/2610.38691) |
 | FEVEROUS，2021；TabFact，2020；CompTab，ACL 2026 主会 | FEVEROUS 已有表格单元格证据和支持、反驳、证据不足标签。TabFact 把自然语言声明与给定表格进行事实核验，CompTab 评测真实不规则表格及复杂问答。精确单元格引用和三分类适合作为可复现评测设计。 [FEVEROUS](https://arxiv.org/abs/2106.05707) · [TabFact](https://arxiv.org/abs/1909.02164) · [CompTab](https://aclanthology.org/2026.acl-long.1279/) |
