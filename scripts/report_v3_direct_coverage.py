@@ -25,12 +25,19 @@ from report_neutral_v3 import read_idle_run, replay_packet, verify_configuration
 
 GPT_MODELS = {**ARCHIVE_MODELS, "terra": "gpt-6.1-terra"}
 CLAUDE_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5")
-API_MODELS = ("qwen3.8-flash", "deepseek-v4.1-flash-1017")
+QWEN_MODEL = "qwen3.8-flash"
+DEEPSEEK_MODEL = "deepseek-v4.1-flash-1017"
+API_MODELS = (QWEN_MODEL, DEEPSEEK_MODEL)
+GLM_MODEL = "glm-5.3-flash"
 API_MAX_TOKENS = 16384
 VERDICT_CLASSES = ("valid", "invalid", "insufficient")
 # The original Qwen timeout was recovered before the canonical retry archive existed.
-HISTORICAL_API_RETRY = ("scb-v3-challenge-36-opaque-direct", "qwen3.8-flash", "001")
+HISTORICAL_API_RETRY = ("scb-v3-challenge-36-opaque-direct", QWEN_MODEL, "001")
 CALL_NAME = re.compile(r"call-(\d{3})\.json\Z")
+
+
+def api_model_ids(include_glm=False):
+    return (*API_MODELS, GLM_MODEL) if include_glm else API_MODELS
 
 
 def fail_if(condition, message):
@@ -398,7 +405,7 @@ def api_retry_location(api_root, version, model, batch_id):
 
 def api_coverage(cohort, api_root, model):
     root = api_root / model / "direct-16k" / cohort.version
-    canonical_stream = None if model == "qwen3.8-flash" else False
+    canonical_stream = None if model in (QWEN_MODEL, GLM_MODEL) else False
     condition = Condition("api_native_direct_16384", {
         "path": str(root), "requested_model": model, "max_output_tokens_requested": API_MAX_TOKENS,
         "reasoning": "gateway_default", "requested_tools": [],
@@ -419,7 +426,7 @@ def api_coverage(cohort, api_root, model):
         if location is not None:
             retry_run, retry_folder = location
             retry_dir = retry_folder / batch_id
-            retry_stream = True if model == "qwen3.8-flash" else None
+            retry_stream = True if model == QWEN_MODEL else None
             retry_record = {"batch_id": batch_id, "source": str(retry_dir), "request_stream": retry_stream,
                             "selected": False, "blocked_by": retry_blocker(initial, archive),
                             "initial_state": archive["state"]}
@@ -529,7 +536,8 @@ def counts(cases, rows):
     }
 
 
-def report(exchange, api_root):
+def report(exchange, api_root, *, include_glm=False):
+    api_models = api_model_ids(include_glm)
     cohorts = [cohort_context(name, exchange) for name in COHORTS]
     total_cases = [case for cohort in cohorts for case in cohort.cases]
     prospective = [case for cohort in cohorts if cohort.name != "neutral" for case in cohort.cases]
@@ -542,7 +550,7 @@ def report(exchange, api_root):
     for cohort in cohorts:
         settings = {model: (gpt_coverage, (cohort, alias, model)) for alias, model in GPT_MODELS.items()}
         settings.update({m: (claude_coverage, (cohort, exchange, m)) for m in CLAUDE_MODELS})
-        settings.update({m: (api_coverage, (cohort, api_root, m)) for m in API_MODELS})
+        settings.update({m: (api_coverage, (cohort, api_root, m)) for m in api_models})
         conditions = {}
         for model, (load, args) in settings.items():
             try:
@@ -554,7 +562,7 @@ def report(exchange, api_root):
                 continue
             coverage = counts(cohort.cases, condition.rows)
             overall[model].update(condition.rows)
-            if model in API_MODELS:
+            if model in api_models:
                 for batch_id, detail in condition.batches.items():
                     overall_api_framing[model][framing(detail["request_stream"])].extend(
                         cohort.batches[batch_id]["cases"])
@@ -577,7 +585,7 @@ def report(exchange, api_root):
             }
         matrix[cohort.name] = {"spec_version": cohort.version, "manifest_sha256": cohort.manifest_hash,
                                "freeze_sha256": cohort.freeze_hash, "conditions": conditions}
-    models = [*GPT_MODELS.values(), *CLAUDE_MODELS, *API_MODELS]
+    models = [*GPT_MODELS.values(), *CLAUDE_MODELS, *api_models]
     return {
         "as_of_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "design": {"cases_per_model": 400, "cohorts": list(COHORTS), "models": models,
@@ -591,7 +599,7 @@ def report(exchange, api_root):
                         **({"api_coverage_by_selected_framing": {
                             mode: counts(group, overall[m]) for mode, group in sorted(overall_api_framing[m].items())
                         }, "api_attempt_states_by_framing": dict(sorted(overall_api_attempts[m].items()))}
-                           if m in API_MODELS else {})} for m in models},
+                           if m in api_models else {})} for m in models},
         "by_model_310_new_cases": {m: counts(prospective, overall[m]) for m in models},
         "integrity_errors": errors,
     }
@@ -601,9 +609,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exchange", type=Path, default=PROJECT.with_name(PROJECT.name + "-claude-exchange"))
     parser.add_argument("--api-root", type=Path, default=PROJECT / "runs" / "comparison-ai-galaxy-v3")
+    parser.add_argument("--include-glm", action="store_true", help="Include the optional GLM 5.3 Flash archive.")
     args = parser.parse_args()
     try:
-        result = report(args.exchange.resolve(), args.api_root.resolve())
+        result = report(args.exchange.resolve(), args.api_root.resolve(), include_glm=args.include_glm)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(2, f"error: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))

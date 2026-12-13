@@ -12,12 +12,13 @@ import sys
 
 from import_claude_delivery import checked_member, decode_json, digest, member, require, safe_id
 from report_validation_repetition import opaque_prompt
-from run_ai_galaxy import BUDGET_LIMIT, MAX_TOKENS, RATES, URL, decode_stream
+from run_ai_galaxy import BUDGET_LIMIT, MAX_TOKENS, RATES, URL, decode_stream, response_contract, terminal_length_without_text
 
 
 PROJECT = Path(__file__).resolve().parents[1]
 DEFAULT_BUDGET_CNY = Decimal(str(BUDGET_LIMIT))
 REASONING_EFFORTS = ("low", "none")
+LEGACY_REPORT_MODELS = ("qwen3.8-flash", "deepseek-v4.1-flash-1017")
 MODULES = ("__main__", "dataset", "formula", "metrics", "models", "transport")
 NEUTRAL_SPEC = "scb-v3-neutral-90-opaque-direct"
 # Neutral predates code hashes, and Fresh hashes only its three principal Python modules.
@@ -180,6 +181,13 @@ def load_spec(spec, study, code_override=None):
 def archive_batch(run, model_root, model, batch_id, batch, manifest, manifest_sha, parse_answer, max_tokens, stream,
                   reasoning_effort=None):
     cases, visible, prompt = batch
+    shape = manifest.get("response_shape")
+    response_keys = set(visible)
+    if shape is not None:
+        named = [item for item in manifest["batches"] if item["batch_id"] == batch_id]
+        require(len(named) == 1 and not visible and len(cases) == 1,
+                f"{batch_id}: inconsistent singleton verdict layout.")
+        response_keys, _ = response_contract(manifest, named[0])
     require(reasoning_effort is None or (reasoning_effort in REASONING_EFFORTS and model.startswith("deepseek-")),
             "Explicit reasoning effort requires a supported DeepSeek request.")
     requested_reasoning = reasoning_effort or "gateway_default"
@@ -208,6 +216,8 @@ def archive_batch(run, model_root, model, batch_id, batch, manifest, manifest_sh
                 "batch_id": batch_id, "prompt_sha256": digest(prompt), "request_model": model,
                 "request_max_tokens": max_tokens, "api_endpoint": URL, "requested_reasoning": requested_reasoning,
                 "requested_tool_configuration": [], "view": manifest["view"], "numeric_mode": "direct"}
+    if shape is not None:
+        expected["response_shape"] = shape
     require(all(status.get(key) == value for key, value in expected.items()) and status.get("stream", False) is stream,
             f"{model} batch {batch_id} status metadata differs from the authorized request.")
     archive.update(status_sha256=digest(status_bytes), http_status=status.get("http_status"),
@@ -234,7 +244,7 @@ def archive_batch(run, model_root, model, batch_id, batch, manifest, manifest_sh
     raw_response = optional_artifact(run, str(relative / "response.txt"))
     try:
         if raw_sse is not None:
-            provider = decode_stream(raw_sse)
+            provider = decode_stream(raw_sse, allow_empty_length=status.get("finish_reason") == "length")
             _, decoded = json_artifact(run, str(relative / "decoded-response.json"))
             require(provider == decoded, "Decoded stream differs from the raw event archive.")
         else:
@@ -246,6 +256,15 @@ def archive_batch(run, model_root, model, batch_id, batch, manifest, manifest_sh
     except (KeyError, TypeError, ValueError, AttributeError):
         require(raw_response is None and status.get("parse_error"),
                 f"{model} batch {batch_id} has inconsistent provider content and status.")
+        if raw_sse is not None and status.get("parse_error") == "ValueError" and "usage" not in status:
+            try:
+                limit_reply = terminal_length_without_text(raw_sse, model)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                pass
+            else:
+                return dict(archive, state="provider_failure", error_type="output_limit_before_assistant_text",
+                            returned_model=model, finish_reason="length", response_encoding="sse",
+                            usage=limit_reply["usage"], usage_source="raw_sse"), None
         return dict(archive, state="provider_failure", error_type="invalid_provider_body"), None
 
     require(response.encode("utf-8") == raw_response,
@@ -267,17 +286,24 @@ def archive_batch(run, model_root, model, batch_id, batch, manifest, manifest_sh
                    if type(completion) is int and completion >= 0 else None)
     if message.get("tool_calls") or message.get("function_call") or choice.get("finish_reason") in {"tool_calls", "function_call"}:
         return dict(archive, state="tool_policy_violation"), None
+    if not response and choice.get("finish_reason") == "length" and raw_sse is not None:
+        require(status.get("parse_error") and not status.get("parsed_cases"),
+                f"{model} batch {batch_id} recorded cases despite no assistant text.")
+        return dict(archive, state="provider_failure", error_type="output_limit_before_assistant_text"), None
 
     try:
         answer = parse_answer(response)
     except (ValueError, RecursionError):
         require(status.get("parse_error"), f"{model} batch {batch_id} parsing disagrees with the runner record.")
         return dict(archive, state="parse_failure"), None
-    if not isinstance(answer, dict) or set(answer) != set(visible):
+    if not isinstance(answer, dict) or set(answer) != response_keys:
         require(status.get("parse_error"), f"{model} batch {batch_id} envelope disagrees with the runner record.")
         actual = set(answer) if isinstance(answer, dict) else set()
-        return dict(archive, state="envelope_failure", missing_visible_ids=sorted(set(visible) - actual),
-                    unexpected_id_count=len(actual - set(visible))), None
+        if shape is not None:
+            return dict(archive, state="envelope_failure", missing_response_keys=sorted(response_keys - actual),
+                        unexpected_response_key_count=len(actual - response_keys)), None
+        return dict(archive, state="envelope_failure", missing_visible_ids=sorted(response_keys - actual),
+                    unexpected_id_count=len(actual - response_keys)), None
     require(status.get("parse_error") is None and status.get("parsed_cases") == len(cases),
             f"{model} batch {batch_id} exact-ID parsing disagrees with the runner record.")
     return dict(archive, state="evaluated"), answer
@@ -454,7 +480,7 @@ def main(argv=None):
     parser.add_argument("--spec", type=Path, required=True)
     parser.add_argument("--study", type=Path, required=True)
     parser.add_argument("--run", type=Path, required=True)
-    parser.add_argument("--models", choices=RATES, nargs="+", default=list(RATES))
+    parser.add_argument("--models", choices=RATES, nargs="+", default=list(LEGACY_REPORT_MODELS))
     parser.add_argument("--batches", nargs="+", help="Report this explicitly selected plan instead of the full manifest.")
     parser.add_argument("--attempt-subdir", help="Use this per-model archive subdirectory as the first attempt.")
     parser.add_argument("--retry", action="append", default=[], help="Include this per-model transport retry subdirectory in order.")

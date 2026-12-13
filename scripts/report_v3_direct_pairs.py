@@ -10,14 +10,14 @@ import sys
 sys.dont_write_bytecode = True
 
 from report_v3_direct_coverage import (
-    API_MODELS, CLAUDE_MODELS, COHORTS, GPT_MODELS, PROJECT, Condition, Observation,
-    api_coverage, claude_coverage, cohort_context, counts, fail_if, gpt_coverage,
+    CLAUDE_MODELS, COHORTS, GLM_MODEL, GPT_MODELS, PROJECT, Condition, Observation,
+    DEEPSEEK_MODEL as DEEPSEEK, QWEN_MODEL as QWEN,
+    api_coverage, api_model_ids, claude_coverage, cohort_context, counts, fail_if, gpt_coverage,
 )
 from comparison_bench.study import _interval
 
 
 SOL62 = "gpt-6.2-sol"
-QWEN, DEEPSEEK = API_MODELS
 PAIRS = (
     ("sol62_vs_luna", SOL62, "gpt-6-luna", "primary_gpt"),
     ("sol62_vs_sol61", SOL62, "gpt-6.1-sol", "secondary_gpt"),
@@ -37,12 +37,12 @@ COVERAGE_FIELDS = (
 )
 
 
-def verified_conditions(cohorts, exchange, api_root):
+def verified_conditions(cohorts, exchange, api_root, *, include_glm=False):
     by_cohort, errors = {}, []
     for cohort in cohorts:
         inputs = {model: (gpt_coverage, (cohort, alias, model)) for alias, model in GPT_MODELS.items()}
         inputs.update({model: (claude_coverage, (cohort, exchange, model)) for model in CLAUDE_MODELS})
-        inputs.update({model: (api_coverage, (cohort, api_root, model)) for model in API_MODELS})
+        inputs.update({model: (api_coverage, (cohort, api_root, model)) for model in api_model_ids(include_glm)})
         conditions = {}
         for model, (verify, arguments) in inputs.items():
             try:
@@ -324,10 +324,10 @@ def gateway_common_cases(cohorts, conditions, reps, seed):
     }
 
 
-def exact_envelope_sensitivity(cohorts, conditions):
+def exact_envelope_sensitivity(cohorts, conditions, *, include_glm=False):
     """Compare retained scores with one batch-envelope rule without changing the frozen replay."""
     output = {}
-    for model in (*GPT_MODELS.values(), *CLAUDE_MODELS, *API_MODELS):
+    for model in (*GPT_MODELS.values(), *CLAUDE_MODELS, *api_model_ids(include_glm)):
         affected = []
         original_correct = returned = 0
         for cohort in cohorts:
@@ -356,16 +356,17 @@ def exact_envelope_sensitivity(cohorts, conditions):
             "models": output}
 
 
-def report(exchange, api_root, reps=5000, seed=113):
+def report(exchange, api_root, reps=5000, seed=113, *, include_glm=False):
     cohorts = [cohort_context(name, exchange) for name in COHORTS]
     cases = {cohort.name: cohort.cases for cohort in cohorts}
-    condition_groups, errors = verified_conditions(cohorts, exchange, api_root)
+    condition_groups, errors = verified_conditions(cohorts, exchange, api_root, include_glm=include_glm)
     total = sum(map(len, cases.values()))
     fail_if(total != 400 or len({case["id"] for values in cases.values() for case in values}) != 400,
             "The planned matrix must contain 400 distinct cases.")
     comparisons = {}
     prospective = {name: values for name, values in cases.items() if name != "neutral"}
-    for key, focal, comparator, tier in PAIRS:
+    optional_pairs = (("sol62_vs_glm", SOL62, GLM_MODEL, "exploratory_cross_route"),) if include_glm else ()
+    for key, focal, comparator, tier in (*PAIRS, *optional_pairs):
         comparisons[key] = {
             "focal_model": focal, "comparator_model": comparator, "analysis_tier": tier,
             "pooled": pair_scope(cases, condition_groups, focal, comparator, reps, seed),
@@ -397,7 +398,7 @@ def report(exchange, api_root, reps=5000, seed=113):
         },
         "comparisons": comparisons,
         "gateway_gpt_common_case_diagnostic": gateway_common_cases(cohorts, condition_groups, reps, seed),
-        "exact_envelope_sensitivity": exact_envelope_sensitivity(cohorts, condition_groups),
+        "exact_envelope_sensitivity": exact_envelope_sensitivity(cohorts, condition_groups, include_glm=include_glm),
         "integrity_errors": errors,
     }
 
@@ -406,12 +407,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exchange", type=Path, default=PROJECT.with_name(PROJECT.name + "-claude-exchange"))
     parser.add_argument("--api-root", type=Path, default=PROJECT / "runs" / "comparison-ai-galaxy-v3")
+    parser.add_argument("--include-glm", action="store_true", help="Include the optional GLM 5.3 Flash comparison.")
     parser.add_argument("--replicates", type=int, default=5000)
     parser.add_argument("--seed", type=int, default=113)
     args = parser.parse_args(argv)
     try:
         fail_if(args.replicates < 100, "Use at least 100 cluster resamples.")
-        result = report(args.exchange.resolve(), args.api_root.resolve(), args.replicates, args.seed)
+        result = report(args.exchange.resolve(), args.api_root.resolve(), args.replicates, args.seed,
+                        include_glm=args.include_glm)
     except (OSError, TypeError, KeyError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))

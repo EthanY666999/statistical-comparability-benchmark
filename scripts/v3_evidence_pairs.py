@@ -105,7 +105,8 @@ def verify_pair(pair, originals, mixed=False, metadata_only=False):
             raise ValueError(f"{pair['pair_id']}: cite-all succeeded.")
 
 
-def prepare(pair_paths, holdout, output, seed, mixed=False, *, metadata_only=False, review_notes=()):
+def prepare(pair_paths, holdout, output, seed, mixed=False, *, metadata_only=False, review_notes=(),
+            metadata_revision=1):
     originals = {}
     if metadata_only:
         if not review_notes:
@@ -181,7 +182,7 @@ def prepare(pair_paths, holdout, output, seed, mixed=False, *, metadata_only=Fal
         }
     if hashes["a"]["question-only"] != hashes["b"]["question-only"]:
         raise ValueError("Question-only input differs between intervention arms.")
-    version = ("scb-v3-evidence-metadata-v1" if metadata_only else
+    version = (f"scb-v3-evidence-metadata-v{metadata_revision}" if metadata_only else
                "scb-v3-evidence-mixed-v2" if mixed else "scb-v3-evidence-valid-to-insufficient-v1")
     result = {
         "version": version,
@@ -323,6 +324,23 @@ def compare_product_controls(provenance, a, b, cases, omit=()):
     }
 
 
+def metadata_control_summary(strata):
+    flips = strata["invalid-to-insufficient"]
+    shams = [counts for label, counts in strata.items() if label.startswith("label-preserving-")]
+    sham_planned = sum(counts["planned_pairs"] for counts in shams)
+    sham_both_correct = sum(counts["full_both_correct"] for counts in shams)
+    sham_false_flip = sum(counts["different_predictions_both_parsed"] for counts in shams)
+    sham_both_parsed = sham_false_flip + sum(counts["same_prediction_both_arms"] for counts in shams)
+    return {
+        "correct_flip": {"count": flips["full_both_correct"], "planned": flips["planned_pairs"],
+                         "both_replied": flips["scored_pairs"],
+                         "product_wilson_95_on_both_replied": flips["full_both_correct_wilson_95"]},
+        "sham_both_correct": {"count": sham_both_correct, "planned": sham_planned},
+        "sham_false_flip": {"count": sham_false_flip, "planned": sham_planned, "both_parsed": sham_both_parsed,
+                            "product_wilson_95_on_both_parsed": wilson(sham_false_flip, sham_both_parsed)},
+    }
+
+
 def read_frozen(directory):
     manifest = json.loads((directory / "freeze.json").read_text(encoding="utf-8"))
     for name, digest in manifest["file_sha256"].items():
@@ -331,9 +349,11 @@ def read_frozen(directory):
     return manifest
 
 
-def launch(directory, cap, parallel_conditions):
+def launch(directory, cap, parallel_conditions, models=None):
     manifest = read_frozen(directory)
-    if manifest.get("version") not in ("scb-v3-evidence-mixed-v2", "scb-v3-evidence-metadata-v1"):
+    if manifest.get("version") not in (
+        "scb-v3-evidence-mixed-v2", "scb-v3-evidence-metadata-v1", "scb-v3-evidence-metadata-v2",
+    ):
         raise ValueError("Launch requires a product-isolated evidence matrix.")
     for path, digest in manifest.get("review_note_sha256", {}).items():
         if sha256(Path(path).read_bytes()).hexdigest() != digest:
@@ -341,7 +361,7 @@ def launch(directory, cap, parallel_conditions):
     args_common = ["--backend", "codex", "--opaque-case-ids", "--numeric-mode", "direct", "--verdict-only",
                    "--effort", "low", "--workers", "1", "--timeout", "270", "--batch-size", str(manifest["batch_size"])]
     plans = {}
-    for alias, model in MODELS.items():
+    for alias in models if models is not None else MODELS:
         for name, arm, view in (("full-a", "a", "full"), ("full-b", "b", "full"), ("question-only", "a", "question-only")):
             paths = [directory / f"arm-{arm}.jsonl"]
             data = load_cases(paths)
@@ -355,7 +375,7 @@ def launch(directory, cap, parallel_conditions):
                       for i in range(0, len(data), batch)]
             if hashes != manifest["prompt_sha256"][arm][view]:
                 raise ValueError(f"Rendered prompt does not match the freeze for {name}.")
-            options = [*args_common, "--model", model, "--view", view, "--data", str(paths[0])]
+            options = [*args_common, "--model", MODELS[alias], "--view", view, "--data", str(paths[0])]
             plans[f"{alias}-{name}"] = len(hashes), options
     provenance = {
         "freeze_sha256": sha256((directory / "freeze.json").read_bytes()).hexdigest(),
@@ -380,7 +400,7 @@ def report(directory, omit=()):
     by_id_a, by_id_b = ({c["id"]: c for c in arm} for arm in (original_a, original_b))
     if set(omit).difference(by_id_a):
         raise ValueError("Requested sensitivity exclusion is absent from the paired cohort.")
-    result, sensitivity = {}, {}
+    result, sensitivity, metadata_controls = {}, {}, {}
     version = manifest["version"]
     mixed = version.startswith("scb-v3-evidence-mixed-")
     by_contrast = mixed or version.startswith("scb-v3-evidence-metadata-")
@@ -406,6 +426,8 @@ def report(directory, omit=()):
         result[model] = counts if by_contrast else next(iter(counts.values()))
         if mixed:
             counts["paired_product_controls"] = compare_product_controls(manifest["pair_provenance"], *arms[:2], by_id_a)
+        if version == "scb-v3-evidence-metadata-v2":
+            metadata_controls[model] = metadata_control_summary(counts)
         if omit:
             counts = {kind: score_pairs(data, *arms, by_id_a, by_id_b, omit) for kind, data in groups.items()}
             if mixed:
@@ -414,6 +436,8 @@ def report(directory, omit=()):
     summary = {"planned_pairs": manifest["pair_count"], "question_baseline": "One prediction reused in both arms. Different gold labels imply at most one correct.", "models": result}
     if by_contrast:
         summary["planned_pairs_by_contrast"] = {kind: len(data) for kind, data in groups.items()}
+    if metadata_controls:
+        summary["metadata_controls_by_model"] = metadata_controls
     if omit:
         summary["exclusion_sensitivity"] = {"omitted_ids": list(omit), "models": sensitivity}
     return summary
@@ -430,6 +454,7 @@ if __name__ == "__main__":
     protocol = freeze.add_mutually_exclusive_group()
     protocol.add_argument("--mixed", action="store_true")
     protocol.add_argument("--metadata-only", action="store_true")
+    freeze.add_argument("--metadata-revision", type=int, choices=(1, 2), default=1)
     freeze.add_argument("--review-notes", nargs="+", type=Path, default=[])
     view = command.add_parser("report")
     view.add_argument("directory", type=Path)
@@ -438,13 +463,19 @@ if __name__ == "__main__":
     execute.add_argument("directory", type=Path)
     execute.add_argument("--pro-cap", type=int, required=True)
     execute.add_argument("--parallel-conditions", type=int, default=2, choices=(1, 2, 3))
+    execute.add_argument("--models", nargs="+", choices=tuple(MODELS), default=None)
     args = parser.parse_args()
     try:
         if args.command == "prepare":
+            if args.metadata_revision != 1 and not args.metadata_only:
+                parser.error("A metadata revision requires --metadata-only.")
             answer = prepare(args.pairs, args.holdout, args.output, args.seed, args.mixed,
-                             metadata_only=args.metadata_only, review_notes=args.review_notes)
+                             metadata_only=args.metadata_only, review_notes=args.review_notes,
+                             metadata_revision=args.metadata_revision)
         elif args.command == "run":
-            answer = launch(args.directory, args.pro_cap, args.parallel_conditions)
+            if args.models and len(set(args.models)) != len(args.models):
+                parser.error("Specify each model at most once.")
+            answer = launch(args.directory, args.pro_cap, args.parallel_conditions, args.models)
         else:
             answer = report(args.directory, args.sensitivity_omit)
     except (OSError, ValueError) as exc:

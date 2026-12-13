@@ -154,4 +154,12 @@ python3 -B scripts/report_v3_direct_pairs.py \
   --exchange "$EXCHANGE_DIR" --api-root runs/comparison-ai-galaxy-v3
 ~~~
 
+## December 2026 experiment archive
+
+The archival snapshot includes the benchmark code, reference data, and frozen specifications. The release assets include reviewed experiment reports, hashed prompts, and selected model replies. The archive manifest identifies the origin and transformation of each item. Use the frozen input verification command above to reconstruct the benchmark inputs. Some strict replay commands also expect the full provider and runner archives.
+
+The V3 direct report uses the 400 planned cases as its denominator and records coverage separately. At the archival cutoff, GLM had attempted 246 cases, produced 174 scorable responses, and had 18 attempted cases without a terminal record. The newer evidence intervention that holds all numeric inputs fixed was stopped during the Sol run. Its partial records are separate from results of the earlier intervention. Claude Desktop results use an exploratory protocol with different execution settings.
+
+[Download the December 2026 archival release](https://github.com/EthanY666999/statistical-comparability-benchmark/releases/tag/archive-2026-12-13)
+
 The Claude Desktop subagent records are exploratory because their wrapper and tool access differ. Replaying those records requires the original exchange path used in the recorded tool calls.

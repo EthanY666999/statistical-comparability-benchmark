@@ -18,9 +18,12 @@ from comparison_bench.dataset import load_cases
 
 MODEL = "qwen3.8-flash"
 DEEPSEEK_MODEL = "deepseek-v4.1-flash-1017"
+GLM_MODEL = "glm-5.3-flash"
 MAX_TOKENS = 16384
 ROOT = PROJECT / "runs/comparison-v3-qwen-evidence-mixed-v2" / MODEL
 DEEPSEEK_ROOT = PROJECT / "runs/comparison-v3-deepseek-evidence-mixed-v2" / DEEPSEEK_MODEL
+GLM_ROOT = PROJECT / "runs/comparison-v3-glm-evidence-mixed-v2" / GLM_MODEL
+OUTPUT_ROOTS = {MODEL: ROOT, DEEPSEEK_MODEL: DEEPSEEK_ROOT, GLM_MODEL: GLM_ROOT}
 IDS = ("001", "002", "003", "004")
 CONTRASTS = {"invalid-to-insufficient": 12, "label-preserving": 12}
 ATTEMPT_ARTIFACTS = {"request.json", "status.json", "provider-response.json", "provider-response.sse",
@@ -212,7 +215,7 @@ def main(argv=None):
                                      epilog="The command action prints one bounded launch plan. It never makes a request.")
     parser.add_argument("action", choices=("verify", "commands", "replay"))
     parser.add_argument("--exchange", type=Path, default=EXCHANGE)
-    parser.add_argument("--model", choices=(MODEL, DEEPSEEK_MODEL), default=MODEL)
+    parser.add_argument("--model", choices=OUTPUT_ROOTS, default=MODEL)
     parser.add_argument("--run", type=Path, help="Isolated model output root containing the three planned versions.")
     parser.add_argument("--framing", choices=("sse", "nonstream"))
     parser.add_argument("--reasoning-effort", choices=("gateway_default", "low", "none"))
@@ -221,16 +224,20 @@ def main(argv=None):
         deepseek = args.model == DEEPSEEK_MODEL
         expected_reasoning = "low" if deepseek else "gateway_default"
         task_reasoning = args.reasoning_effort or expected_reasoning
-        framing = args.framing or ("nonstream" if deepseek else "sse")
-        require((deepseek and task_reasoning in {"low", "none"} and framing == "nonstream")
-                or (not deepseek and task_reasoning == "gateway_default"),
-                "DeepSeek uses explicit low or none and nonstream. Qwen uses gateway_default.")
+        framing = args.framing or ("sse" if args.model == MODEL else "nonstream")
+        if args.model == GLM_MODEL:
+            require(task_reasoning == "gateway_default" and framing == "nonstream",
+                    "GLM uses gateway_default with no reasoning field and nonstream.")
+        else:
+            require((deepseek and task_reasoning in {"low", "none"} and framing == "nonstream")
+                    or (not deepseek and task_reasoning == "gateway_default"),
+                    "DeepSeek uses explicit low or none and nonstream. Qwen uses gateway_default.")
         if task_reasoning == "none":
             require(args.run is not None and args.run.resolve() != DEEPSEEK_ROOT.resolve(),
                     "The no-reasoning sensitivity requires its own archive root.")
         effort = task_reasoning if deepseek else None
         exchange = args.exchange.resolve()
-        output = (args.run or (DEEPSEEK_ROOT if deepseek else ROOT)).resolve()
+        output = (args.run or OUTPUT_ROOTS[args.model]).resolve()
         stream = framing == "sse"
         freeze, arms, specifications, proof = verified_inputs(exchange)
         result = {

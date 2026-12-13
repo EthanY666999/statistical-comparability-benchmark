@@ -1,4 +1,4 @@
-"""Run sealed Chat Completions rounds with the authorized two-model gateway."""
+"""Run sealed Chat Completions rounds with authorized gateway models."""
 
 import argparse
 from datetime import datetime, timezone
@@ -18,12 +18,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comparison_bench.transport import parse_answer
 
 URL = "https://token.ai-galaxy.com/v1/chat/completions"
-RATES = {"qwen3.8-flash": (0.48, 1.62), "deepseek-v4.1-flash-1017": (0.76, 3.04)}
-RESERVED_COMPLETION_TOKENS = {"qwen3.8-flash": 131072, "deepseek-v4.1-flash-1017": 65536}
+RATES = {
+    "qwen3.8-flash": (0.48, 1.62),
+    "deepseek-v4.1-flash-1017": (0.76, 3.04),
+    "glm-5.3-flash": (0.44, 1.54),
+}
+RESERVED_COMPLETION_TOKENS = {
+    "qwen3.8-flash": 131072,
+    "deepseek-v4.1-flash-1017": 65536,
+    "glm-5.3-flash": 65536,
+}
 MAX_TOKENS = 4096
 BUDGET_LOG = Path(".runtime/ai-galaxy-run-budget.jsonl")
 BUDGET_LIMIT = 110.0
 MAX_BODY_BYTES = 16 * 1024 * 1024
+SINGLETON_VERDICT_RESPONSE = "singleton-verdict"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -69,7 +78,7 @@ def collect_body(response, chunks, streamed, limit=MAX_BODY_BYTES):
             chunks.extend(chunk)
 
 
-def decode_stream(body):
+def decode_stream(body, *, allow_empty_length=False):
     model = request_id = reason = None
     usage, content = {}, []
     tool_calls = False
@@ -91,12 +100,24 @@ def decode_stream(body):
             reason = choice.get("finish_reason") or reason
             delta = choice.get("delta", {})
             tool_calls |= bool(delta.get("tool_calls"))
-            if isinstance(delta.get("content"), str):
+            if isinstance(delta.get("content"), str) and delta["content"]:
                 content.append(delta["content"])
-    if not content or not (complete or reason):
+    ended_before_answer = allow_empty_length and complete and reason == "length"
+    if not (complete or reason) or (not content and not ended_before_answer):
         raise ValueError("Incomplete gateway answer stream.")
     return {"id": request_id, "model": model, "usage": usage,
             "choices": [{"finish_reason": reason, "message": {"content": "".join(content), "tool_calls": tool_calls}}]}
+
+
+def terminal_length_without_text(body, expected_model):
+    reply = decode_stream(body, allow_empty_length=True)
+    choice, = reply["choices"]
+    message = choice["message"]
+    if (reply["model"] != expected_model or not reply["id"] or not isinstance(reply["usage"], dict)
+            or choice["finish_reason"] != "length"
+            or message["content"] or message["tool_calls"]):
+        raise ValueError("No verified output-limit stop before assistant text.")
+    return reply
 
 
 def reserve_request(model, request_path, prompt, max_tokens):
@@ -118,7 +139,23 @@ def reserve_request(model, request_path, prompt, max_tokens):
     return allowance
 
 
-def submit(spec, output, model, batch_ids, stream=False, max_tokens=MAX_TOKENS, reasoning_effort=None):
+def response_contract(manifest, batch):
+    shape = manifest.get("response_shape")
+    visible = batch["visible_case_ids"]
+    if shape is None:
+        return set(visible), len(visible)
+    positions = batch.get("case_positions")
+    if (shape != SINGLETON_VERDICT_RESPONSE or manifest.get("evaluation_target") != "verdict-only"
+            or visible != [] or not isinstance(positions, list) or len(positions) != 1
+            or type(positions[0]) is not int or positions[0] < 1):
+        raise ValueError("Invalid frozen singleton verdict response contract.")
+    return {"verdict"}, 1
+
+
+def submit(spec, output, model, batch_ids, stream=False, max_tokens=MAX_TOKENS, reasoning_effort=None, *,
+           socket_timeout=240):
+    if model not in RATES:
+        raise ValueError("Choose an authorized gateway model.")
     source = spec / "manifest.json"
     manifest = json.loads(source.read_text(encoding="utf-8"))
     index = {batch["batch_id"]: batch for batch in manifest["batches"]}
@@ -135,6 +172,7 @@ def submit(spec, output, model, batch_ids, stream=False, max_tokens=MAX_TOKENS, 
     consecutive_transport_errors = 0
     for batch_id in batch_ids:
         batch = index[batch_id]
+        response_keys, response_cases = response_contract(manifest, batch)
         prompt = (spec / batch["prompt_path"]).read_bytes()
         if sha256(prompt).hexdigest() != batch["prompt_sha256"]:
             raise ValueError(f"Batch {batch_id} does not match the freeze.")
@@ -158,7 +196,9 @@ def submit(spec, output, model, batch_ids, stream=False, max_tokens=MAX_TOKENS, 
                   "requested_tool_configuration": [], "requested_reasoning": reasoning_effort or "gateway_default",
                   "conservative_budget_reservation_cny": reserved,
                   "request_max_tokens": max_tokens, "stream": stream, "started_utc": now(), "transport_error": None,
-                  "parse_error": None}
+                  "parse_error": None, "socket_timeout_seconds": socket_timeout}
+        if manifest.get("response_shape") is not None:
+            record["response_shape"] = manifest["response_shape"]
         started = time.monotonic()
         request = Request(URL, data=encoded, method="POST",
                           headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
@@ -166,7 +206,7 @@ def submit(spec, output, model, batch_ids, stream=False, max_tokens=MAX_TOKENS, 
         streamed = False
         try:
             try:
-                with opener.open(request, timeout=240) as response:
+                with opener.open(request, timeout=socket_timeout) as response:
                     record["http_status"] = response.status
                     record["request_id_header"] = response.headers.get("x-request-id")
                     streamed = stream and response.headers.get("Content-Type", "").partition(";")[0] == "text/event-stream"
@@ -196,7 +236,7 @@ def submit(spec, output, model, batch_ids, stream=False, max_tokens=MAX_TOKENS, 
             try:
                 if len(body) > MAX_BODY_BYTES or contains_key:
                     raise ValueError("Gateway response failed size or redaction validation.")
-                reply = decode_stream(body) if streamed else json.loads(body)
+                reply = decode_stream(body, allow_empty_length=True) if streamed else json.loads(body)
                 if streamed:
                     save(directory / "decoded-response.json", reply)
                 choice, = reply["choices"]
@@ -213,10 +253,9 @@ def submit(spec, output, model, batch_ids, stream=False, max_tokens=MAX_TOKENS, 
                     record["cost_upper_estimate_cny"] = (
                         rates[0] * usage["prompt_tokens"] + rates[1] * usage["completion_tokens"]) / 1_000_000
                 parsed = parse_answer(content)
-                expected = set(batch["visible_case_ids"])
-                if not isinstance(parsed, dict) or set(parsed) != expected:
-                    raise ValueError("Response did not contain the exact frozen case IDs.")
-                record["parsed_cases"] = len(expected)
+                if not isinstance(parsed, dict) or set(parsed) != response_keys:
+                    raise ValueError("Response did not match the frozen response keys.")
+                record["parsed_cases"] = response_cases
             except (KeyError, ValueError, TypeError) as error:
                 record["parse_error"] = type(error).__name__
         record.update({"finished_utc": now(), "elapsed_seconds": round(time.monotonic() - started, 3)})
@@ -238,8 +277,11 @@ if __name__ == "__main__":
     selection.add_argument("--all-unattempted", action="store_true")
     parser.add_argument("--stream", action="store_true")
     parser.add_argument("--max-tokens", type=int, default=MAX_TOKENS)
+    parser.add_argument("--socket-timeout", type=int, default=240)
     parser.add_argument("--reasoning-effort", choices=("none", "low"))
     args = parser.parse_args()
+    if args.socket_timeout <= 0:
+        parser.error("The socket timeout must be positive.")
     try:
         jobs = []
         for spec in args.spec:
@@ -251,7 +293,8 @@ if __name__ == "__main__":
                 batch_ids = args.batches
             if not batch_ids:
                 continue
-            results = submit(spec, out, args.model, batch_ids, args.stream, args.max_tokens, args.reasoning_effort)
+            results = submit(spec, out, args.model, batch_ids, args.stream, args.max_tokens, args.reasoning_effort,
+                             socket_timeout=args.socket_timeout)
             jobs.extend(results)
             if results and (len(results) < len(batch_ids) or results[-1].get("http_status") in (401, 402, 403, 429)):
                 break

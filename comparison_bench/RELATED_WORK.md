@@ -9,13 +9,17 @@
 | 研究 | 已有贡献与本题边界 |
 | --- | --- |
 | FRED-SemBench，FinNLP 2026 workshop | 以 200 个经过选择的 FRED 概念问题评测是否选对序列、转换、单位和时间口径，并检查覆盖、澄清和拒答。公开数据含版本、原始观测和推导。这是最接近的官方统计数据先例。候选题要把给定、各自正确的两个数值固定下来，研究证据能否支持明确的跨数值推断，以及能否找到可执行的同口径替代。 [论文](https://aclanthology.org/2026.finnlp-1.19/) · [数据](https://huggingface.co/datasets/wangjinh/FRED-SemBench/viewer) |
-| AI4OfficialStats，CRAN 2026 工具 | 提供官方数据连接、结构化声明核验、单位及统计转换审计、来源记录和压力测试。官方统计核验与可执行检查均有先例。本项目把两项观测已核对后的特定比较及修复作为评测对象，并用同一证据协议报告跨来源主题的实际表现。 [工具手册](https://cran.csail.mit.edu/web/packages/AI4OfficialStats/AI4OfficialStats.pdf) |
+| AI4OfficialStats，CRAN 2026 工具 | v0.2.0 提供连接器、结构化统计声明审计、拒绝关键错误的规则，以及 24 个不依赖具体现行观测的测试场景。包内 `statistical_minimal_pairs()` 围绕一条参考统计生成六种问法配对，包括分母、时期、单位变换和溯源。SCB 在真实统计产品上保持提案字面一致，通过替换一个摘录检验是否能区分已证明不相容和仍不可判定，同时检测无关摘录是否引起错误改判。 [包与发布记录](https://cran.r-project.org/package=AI4OfficialStats) · [v0.2.0 源码与测试数据](https://cran.r-project.org/src/contrib/AI4OfficialStats_0.2.0.tar.gz) |
+| StatFormBench，EMNLP 2026 主会 | 用 629 道教材样本和 384 道数据科学案例库样本评估问题类型分类和变量角色抽取，涵盖 85 个细分类、14 款模型。教材题经两轮统计专家审查并处理分歧，案例题逐题由统计专家核对。其数据供应方提供案例报告、数据和参考代码。本项目的输入已明确给出统计提案，检验发布口径和有限证据是否足以支持该提案与修正。 [原文，第 3、4 节](https://aclanthology.org/2026.emnlp-main.1844.pdf) |
+| Read the Paper, Write the Code；From Disclosure to Evaluability，EMNLP 2026 主会 | 前者对 48 篇经过人工复现核对的社会科学论文，在隔离条件下从方法文字和数据复算，对比到单元格级结果，识别信息缺失与模型错误。后者在企业气候披露中提取可量化程度、行动和组织覆盖，分析报告是否足以支持评估。两项工作分别验证执行与信息是否充足的价值，可作为本项目限定官方统计口径诊断范围的参照。 [复算论文](https://aclanthology.org/2026.emnlp-main.433/) · [披露论文](https://aclanthology.org/2026.emnlp-main.766/) |
+| The Benchmark Is Not the Construct，EMNLP 2026 Findings | 将固定配置的抽样区间和改变评测配置后的结果变化区分开，讨论在所测构念内验证扰动并配对报告。对应到 SCB，保留标签的改写和摘录替换用于稳定性，改变参考标签的摘录用于敏感性，同题改判与跨统计产品迁移分开。 [原文，第 2、4、6 节](https://aclanthology.org/2026.findings-emnlp.1992.pdf) |
 | TSVer，EMNLP 2025 主会；QuanTemp，SIGIR 2024 主会 | TSVer 用 304 条真实声明和 400 条时间序列，标注相关时间范围、结论与证据理由。QuanTemp 已覆盖比较、统计、区间和时间型数值声明。两者直接限制了对“第一次做数值比较核验”或“第一次做时间序列证据定位”的主张。需要区分对数值运算结果的核验与对统计方法是否允许该运算承担声明含义的核验。 [TSVer](https://aclanthology.org/2025.emnlp-main.1519/) · [QuanTemp](https://doi.org/10.1145/3626772.3657874) |
 | Beyond Fabrication，2026 年 10 月预印本 | 人工标注 256 条数值声明，发现约五分之四不受支持的声明引用了可在原始产物中找到、却属于别的实验、指标或 run 的值。用数值干扰项和上下文确定性规则做溯源验证。保留相同数字、替换其指向对象已有直接先例。 [论文](https://arxiv.org/abs/2610.38691) |
 | FEVEROUS，2021；TabFact，2020；CompTab，ACL 2026 主会 | FEVEROUS 已有表格单元格证据和支持、反驳、证据不足标签。TabFact 把自然语言声明与给定表格进行事实核验，CompTab 评测真实不规则表格及复杂问答。精确单元格引用和三分类适合作为可复现评测设计。 [FEVEROUS](https://arxiv.org/abs/2106.05707) · [TabFact](https://arxiv.org/abs/1909.02164) · [CompTab](https://aclanthology.org/2026.acl-long.1279/) |
 | DeepFact 与 ConfRAG，ACL 2026 主会 | DeepFact 用专家复核来维护深度调研报告声明与证据，ConfRAG 给定真实网页段落，评估能否聚合并说明互相冲突的观点。固定可复核材料和人工审计已有主会先例。候选题中的两个来源可以同时正确，争议来自能否按同一口径把它们放进同一个明确命题。 [DeepFact](https://aclanthology.org/2026.acl-long.1586/) · [ConfRAG](https://aclanthology.org/2026.acl-long.11/) |
 | NumHall，IJCNLP-AACL 2026；Stale-Document Poisoning，2026 年 9 月预印本 | NumHall 在合成问答的检索条件中移除含答案的三元组，测近似数字干扰项。Stale-Document Poisoning 用带时间戳的官方来源，检验相同证据在不同评估日期是否适用。证据缺失、可适用日期和控制变量对照都有明确先例。 [NumHall](https://aclanthology.org/2026.aacl-long.119/) · [Stale-Document Poisoning](https://arxiv.org/abs/2609.31342) |
 | Beyond Hallucinated References，2026 年 12 月预印本；Evaluating and Guarding Citation Faithfulness，2026 年 7 月预印本 | 核查真实引文是否支持声明及建模拒判都有近邻。前者比较 RAG 和工具式 RAG，并将区分检索和解释能力的 oracle 证据实验留为后续工作。候选题应报告有充分方法材料时的推断，以及材料不足时的拒判。 [引文声明验证](https://arxiv.org/abs/2612.14537) · [引文忠实度](https://arxiv.org/abs/2607.20527) |
+| DPDisc，AACL 2026 Findings | IBM Research 等作者把开放域和金融表文问答转换成 13,076 条带溯源的数据产品发现任务，评估从异构语料检索一组相关表和段落。SCB 的闭卷任务位于检索之后，提供统计值和方法摘录，要求验证具体比较及修正。两项工作可分别诊断数据查找和统计使用错误。 [论文](https://aclanthology.org/2026.findings-aacl.247/) · [IBM Research](https://research.ibm.com/publications/dpdisc-from-factoid-questions-to-data-product-requests-for-open-world-data-product-discovery-over-tables-and-text) |
 
 ## 可检验的区分点
 
@@ -23,7 +27,7 @@
 - **让修复成为有判定标准的第二问。** 例如从同一发布中换用官方调和序列，选择人口边界一致的对照期，用指定转换口径重新计算，或把表述缩小到确实有数据支持的范围。只有定义、桥接方法及所需数值都能被引用时，接受数值修复。为每项修复注明是否保留原声明的意思。没有桥接证据时保留拒答。允许多个统计上等效、经独立复核的修复。
 - **实际评测验证分离是否有价值。** 以官方文档或发布产品族为分组单位，避免把同一表的行当成独立证据。比较算术或数字匹配基线、相同模型读原始证据、和额外给出已定位的方法学锚点三种条件。报告两操作数均正确时的结论错判率、错误认可率、正确修复率，并分别检查数值出处与方法学出处。固定查询并替换一条证据只用于诊断。若模型普遍已能区分，或跨来源的误差不能重现，作为实证结果报告。
 
-以上是检索至 2026 年 12 月 12 日得到的候选区分点。现有文献已覆盖数值查找、引文忠实度、三分类、同值干扰项、时效及拒答。能否形成独立贡献取决于是否能从多种真实统计方法中得到可靠标注，并实证说明局部准确率无法解释比较结论的错误。
+以上是检索至 2026 年 12 月 13 日得到的候选区分点。现有文献已覆盖数值查找、引文忠实度、三分类、同值干扰项、最小问法配对、时效及拒答。能否形成独立贡献取决于是否能从多种真实统计方法中得到可靠标注，并实证说明局部准确率无法解释比较结论的错误。各模型结果须伴随接口、题序、提示、解析规则及运行失败；评估框架和给定证据也应纳入版本记录。 [EvalSpec 预印本](https://arxiv.org/abs/2612.11906)
 
 ## 可用于试做的官方材料
 

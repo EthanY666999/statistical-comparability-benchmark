@@ -12,7 +12,7 @@ import re
 
 from import_claude_delivery import decode_json, member
 from report_ai_galaxy import cost_record
-from run_ai_galaxy import BUDGET_LIMIT, BUDGET_LOG, RATES, URL
+from run_ai_galaxy import BUDGET_LIMIT, BUDGET_LOG, RATES, URL, terminal_length_without_text
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -75,7 +75,7 @@ def nonnegative_int(value):
 
 
 def classify_attempt(project, relative, model, reserved):
-    """Read only status metadata. Missing status cannot distinguish a live request from an interruption."""
+    """Match the ledger to status, recovering usage from a verifiable length-limited raw stream if needed."""
     request = project / "runs" / relative
     if request.resolve() != request or (request.exists() and not request.is_file()):
         return {"state": "invalid_request_archive", "usage": {}}
@@ -107,6 +107,17 @@ def classify_attempt(project, relative, model, reserved):
 
     usage = data.get("usage")
     usage = usage if isinstance(usage, dict) else {}
+    if (not usage and state == "reply_parse_failed" and data.get("stream") is True
+            and type(data.get("http_status")) is int and 200 <= data["http_status"] < 300
+            and data.get("provider_body_capture") == "archived"):
+        try:
+            raw = member(project / "runs", relative.with_name("provider-response.sse").as_posix())
+            recovered = terminal_length_without_text(raw, model)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        else:
+            usage = recovered["usage"]
+            state = "output_limit_before_assistant_text"
     cap = data.get("request_max_tokens")
     completion = usage.get("completion_tokens")
     return {"state": state, "usage": usage, "terminal": True,
@@ -134,7 +145,7 @@ def group_summary(attempts):
         "calls_by_archive_state": dict(sorted(states.items())),
         "terminal_calls": sum(bool(item.get("terminal")) for item in attempts),
         "failed_terminal_calls": sum(states[state] for state in (
-            "transport_failed", "tool_policy_failed", "reply_parse_failed")),
+            "transport_failed", "tool_policy_failed", "reply_parse_failed", "output_limit_before_assistant_text")),
         "no_status_archive": states["request_without_status"] + states["missing_request_and_status"],
         "request_archive_missing": states["missing_request_and_status"] + states["missing_request_with_status"],
         "pending_or_interrupted": sum(states[state] for state in (
@@ -185,8 +196,8 @@ def report(project):
             "pending_or_interrupted": "Incomplete or absent archives cannot establish live work or provider billing.",
             "price": "List-rate estimate on complete prompt and completion usage. No extra charge is imputed for "
                      "reasoning within completion tokens. Actual settlement and cache discounts are unavailable.",
-            "provenance": "Billing telemetry from trusted local status files. Request prompt and raw provider bodies "
-                          "are not read for this report.",
+            "provenance": "Billing telemetry from local status files, with a finished raw event stream used when the "
+                          "runner could not record usage for an output-limit stop before assistant text.",
         },
     }
 
