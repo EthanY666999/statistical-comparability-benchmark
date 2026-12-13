@@ -177,13 +177,13 @@ def measurement_aliases(case):
     return {f"m{index:02d}": item for index, item in enumerate(ordered, start=1)}
 
 
-def _packet(case, view):
+def _packet(case, view, include_numeric_target=True):
     context = {"proposed_analysis": case["question"]}
     if view == "full":
         context["source_excerpts"] = [
             {"id": alias, "text": item["text"]} for alias, item in evidence_aliases(case).items()
         ]
-        if case.get("numeric_target") is not None:
+        if include_numeric_target and case.get("numeric_target") is not None:
             context["numeric_result_requested"] = case["numeric_target"]
         if "measurements" in case:
             excerpts = {item["id"]: alias for alias, item in evidence_aliases(case).items()}
@@ -201,8 +201,20 @@ def case_keys(cases, opaque=False):
     return {case["id"]: case["id"] for case in cases}
 
 
-def prompt_for_batch(cases, view, numeric_mode="direct", opaque_case_ids=False):
-    if view == "question-only":
+def prompt_for_batch(
+    cases, view, numeric_mode="direct", opaque_case_ids=False, *, verdict_only=False, audit_checklist=False
+):
+    if verdict_only:
+        purpose = (
+            "Evaluate the proposed statistical analysis. Assume that published values were copied correctly. "
+            "When excerpts are present, assess what they support. In the absence of excerpts, predict the "
+            "full-evidence verdict from the proposed analysis and general statistical knowledge. "
+            "Valid means supported for the stated interpretation. Invalid means the evidence establishes "
+            "that the operation or interpretation is inappropriate. Insufficient means the evidence leaves "
+            "the necessary comparability information unresolved. Do not search or use tools."
+        )
+        answer = 'Each case answer has exactly one field, "verdict", set to "valid", "invalid", or "insufficient".'
+    elif view == "question-only":
         purpose = (
             "Predict the label a reviewer who has the source excerpts would give the statistical "
             "claim. The excerpts are intentionally withheld. Use the question and general "
@@ -217,6 +229,13 @@ def prompt_for_batch(cases, view, numeric_mode="direct", opaque_case_ids=False):
             "for the interpretation asked. Assume that reported numbers were copied correctly. "
             "Use only the supplied excerpts and ordinary arithmetic. Do not search or use tools."
         )
+        if audit_checklist:
+            purpose += (
+                " Before answering, compare scope and definitions, populations and denominators, reference "
+                "periods and vintages, units and price bases, and whether the proposed operation preserves the "
+                "reported quantity. Identify the excerpt that settles each material question. If necessary "
+                "information is absent, determine whether the proposed interpretation can still be evaluated."
+            )
         answer = (
             "Each case answer has the following fields.\n"
             "- verdict: valid if the inference is supported, invalid if the excerpts establish "
@@ -254,7 +273,7 @@ def prompt_for_batch(cases, view, numeric_mode="direct", opaque_case_ids=False):
             )
     if len(cases) == 1:
         shape = "Return exactly one JSON object containing the case answer."
-        packet = _packet(cases[0], view)
+        packet = _packet(cases[0], view, include_numeric_target=not verdict_only)
     else:
         shape = (
             "Return exactly one JSON object with one property for EVERY supplied case ID. "
@@ -262,7 +281,7 @@ def prompt_for_batch(cases, view, numeric_mode="direct", opaque_case_ids=False):
             "Evidence IDs are local to each case."
         )
         packet = {
-            key: _packet(case, view)
+            key: _packet(case, view, include_numeric_target=not verdict_only)
             for key, case in zip(case_keys(cases, opaque_case_ids), cases)
         }
     return "\n\n".join((purpose, shape, answer, json.dumps(packet, ensure_ascii=False, indent=2))) + "\n"

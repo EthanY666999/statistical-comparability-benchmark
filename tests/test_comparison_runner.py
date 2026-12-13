@@ -107,6 +107,34 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("note-context", batch_prompt)
 
     @patch("comparison_bench.__main__.run_subscription")
+    def test_matched_verdict_views_keep_task_and_case_ids_fixed(self, backend):
+        cases = [case_row("internal-one"), case_row("internal-two")]
+        cases[0]["numeric_target"] = "An answer used only in the joint condition."
+        cases[0]["measurements"] = [
+            {"id": "amount", "evidence_id": "table", "value": "2", "unit": "count", "meaning": "Reported amount"},
+        ]
+        prompts = {view: prompt_for_batch(cases, view, opaque_case_ids=True, verdict_only=True)
+                   for view in ("full", "question-only")}
+        full_header, full_packet = prompts["full"].rsplit("\n\n", 1)
+        masked_header, masked_packet = prompts["question-only"].rsplit("\n\n", 1)
+        self.assertEqual(full_header, masked_header)
+        full = json.loads(full_packet)
+        masked = json.loads(masked_packet)
+        self.assertEqual(list(full), ["q01", "q02"])
+        self.assertEqual(masked, {key: {"proposed_analysis": row["proposed_analysis"]} for key, row in full.items()})
+        self.assertIn("source_excerpts", full["q01"])
+        self.assertIn("measurements", full["q01"])
+        self.assertNotIn("numeric_result_requested", full["q01"])
+        backend.return_value = (json.dumps({key: {"verdict": "valid"} for key in full}), {})
+        with TemporaryDirectory() as directory:
+            for view, prompt in prompts.items():
+                args = self.args(directory)
+                args.view, args.verdict_only, args.opaque_case_ids = view, True, True
+                rows = _run_batch(args, view, 1, cases)
+                self.assertEqual([row["score"]["checks"] for row in rows], [{"format": True, "verdict": True}] * 2)
+                self.assertEqual(backend.call_args.args[0], prompt)
+
+    @patch("comparison_bench.__main__.run_subscription")
     def test_opaque_batch_keys_keep_cases_and_evidence_aligned(self, backend):
         first = case_row("identifier-with-task-hint")
         second = case_row("another-identifier")

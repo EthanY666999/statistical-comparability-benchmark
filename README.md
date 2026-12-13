@@ -130,3 +130,28 @@ python3 scripts/report_cross_vendor.py
 ~~~
 
 The [V2 question and evidence pilot](comparison_bench/data/diagnostic_v2/) keeps diagnostic revisions separate from the 120-case V1 freeze. The [12-case neutral holdout](comparison_bench/data/neutral_holdout/) has its own fingerprint, prompt hashes, and analysis plan.
+
+## V3 frozen inputs and offline replay
+
+The V3 direct suite contains 90 neutral rewrites and 310 new cases across six cohorts. Its 400 cases exclude the V1 WDI transfer suite. The [frozen input index](comparison_bench/data/neutral_v3/frozen_specs/index.json) pins the original study and exchange manifests. A checkout can verify all 67 direct prompts and both verdict-only prompts for each batch without model access.
+
+~~~sh
+python3 -B scripts/verify_v3_frozen_inputs.py
+
+EXCHANGE_DIR=/path/to/exchange
+python3 -B scripts/verify_v3_frozen_inputs.py \
+  --restore-study-inputs "$PWD" --exchange "$EXCHANGE_DIR"
+~~~
+
+Restoration checks the exact bytes of existing files and creates missing inputs. Keep the private reference labels and batch mappings in the checkout. Evaluators receive the input-only files under the exchange directory's `spec/`.
+
+Score replay also requires the authorized raw run archives. Place them in the study run and exchange directories with their original request and response files. The gateway root points to the V3 gateway archive. The coverage and pair reports both identify missing requests, transport errors, output truncation, and parse errors.
+
+~~~sh
+python3 -B scripts/report_v3_direct_coverage.py \
+  --exchange "$EXCHANGE_DIR" --api-root runs/comparison-ai-galaxy-v3
+python3 -B scripts/report_v3_direct_pairs.py \
+  --exchange "$EXCHANGE_DIR" --api-root runs/comparison-ai-galaxy-v3
+~~~
+
+The Claude Desktop subagent records are exploratory because their wrapper and tool access differ. Replaying those records requires the original exchange path used in the recorded tool calls.

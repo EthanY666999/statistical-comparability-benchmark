@@ -92,7 +92,12 @@ def _run_batch(args, run_id, index, cases, retry_id=None):
     }
     numeric_mode = getattr(args, "numeric_mode", "direct")
     opaque_case_ids = getattr(args, "opaque_case_ids", False)
-    prompt = prompt_for_batch(cases, args.view, numeric_mode, opaque_case_ids)
+    verdict_only = getattr(args, "verdict_only", False)
+    score_view = "question-only" if verdict_only else args.view
+    prompt = prompt_for_batch(
+        cases, args.view, numeric_mode, opaque_case_ids, verdict_only=verdict_only,
+        audit_checklist=getattr(args, "audit_checklist", False),
+    )
     record["prompt"] = prompt
     results = {}
     reserved = False
@@ -102,18 +107,18 @@ def _run_batch(args, run_id, index, cases, retry_id=None):
     try:
         if args.backend in {"reference", "cite-all"}:
             for case in cases:
-                answer = _reference(case, args.view)
+                answer = _reference(case, score_view)
                 if args.backend == "cite-all":
                     answer["evidence_ids"] = [item["id"] for item in case["evidence"]]
                 results[case["id"]] = answer
         elif args.backend == "always-valid":
             results = {
                 case["id"]: {
-                    **_reference(case, args.view), "verdict": "valid",
+                    **_reference(case, score_view), "verdict": "valid",
                 }
                 for case in cases
             }
-            if args.view == "full":
+            if score_view == "full":
                 for answer in results.values():
                     answer.update({"repair": "none", "evidence_ids": []})
                     if "result" in answer:
@@ -175,7 +180,7 @@ def _run_batch(args, run_id, index, cases, retry_id=None):
         row = {
             "id": case_id, "family": case["family"], "call_id": call_id,
             "answer": answer,
-            "score": score_program(case, answer) if numeric_mode == "program" else score(case, answer, args.view),
+            "score": score_program(case, answer) if numeric_mode == "program" else score(case, answer, score_view),
         }
         if execution_error:
             row["execution_error"] = execution_error
@@ -197,6 +202,10 @@ def _run(args, cases, paths):
         raise ValueError("This subscription adapter is configured for the GPT model series.")
     if args.backend == "cite-all" and args.view != "full":
         raise ValueError("Cite-all requires full source evidence.")
+    if args.verdict_only and (args.numeric_mode == "program" or args.backend == "cite-all"):
+        raise ValueError("Verdict-only evaluation does not request programs or citations.")
+    if args.audit_checklist and (args.verdict_only or args.view != "full"):
+        raise ValueError("The statistical audit checklist requires full-evidence joint answers.")
     if args.numeric_mode == "program" and (args.view != "full" or args.backend not in {"local", "codex"}):
         raise ValueError("Program mode requires a model backend and full evidence.")
     if args.numeric_mode == "program" and any("measurements" not in case for case in cases):
@@ -217,6 +226,10 @@ def _run(args, cases, paths):
     protocol = "measurements-v4" if any("measurements" in case for case in cases) else "shared-instructions-v2"
     if args.opaque_case_ids:
         protocol += "-opaque-ids"
+    if args.verdict_only:
+        protocol += "-matched-verdict-v3"
+    if args.audit_checklist:
+        protocol += "-audit-checklist"
     config = {
             "run_id": uuid.uuid4().hex,
             "prompt_protocol": protocol,
@@ -284,8 +297,11 @@ def _execute(args, run_id, chunks, planned_cases):
             rows.extend(current)
             if all("execution_error" in row for row in current):
                 break
-    result = summarize(rows, planned_cases, args.view)
+    score_view = "question-only" if args.verdict_only else args.view
+    result = summarize(rows, planned_cases, score_view)
     result["view"] = args.view
+    if args.verdict_only:
+        result["evaluation_target"] = "verdict only"
     result["batch_envelope_errors"] = sum(
         "batch_envelope_error" in json.loads(path.read_text(encoding="utf-8"))
         for path in args.output.glob("call-*.json")
@@ -317,6 +333,8 @@ def main(argv=None):
     run.add_argument("--view", choices=("full", "question-only"), default="full")
     run.add_argument("--numeric-mode", choices=("direct", "program"), default="direct")
     run.add_argument("--opaque-case-ids", action="store_true", help="Use positional batch keys in prompts and retain source case IDs in results.")
+    run.add_argument("--verdict-only", action="store_true", help="Use identical verdict instructions and scoring in both evidence views.")
+    run.add_argument("--audit-checklist", action="store_true", help="Add a statistical comparability checklist to the full-evidence instructions.")
     run.add_argument("--seed", type=int)
     run.add_argument("--ids", nargs="+")
     run.add_argument("--limit", type=positive_int)

@@ -1,0 +1,178 @@
+{
+  "version": "scb-v3-challenge-v1",
+  "sealed_utc": "2026-12-12T19:18:42+00:00",
+  "files": {
+    "comparison_bench/data/neutral_v3/challenge_europe.jsonl": "aa4369710ab58c0d8ab0c83c5aedc81fa987170189c12f95d3109e12447c5ad1",
+    "comparison_bench/data/neutral_v3/challenge_international.jsonl": "be39619159ae4e1f96a9bbf2a12ec6b6a7f93dcd07507f4e77ddeea814fa70e2",
+    "comparison_bench/data/neutral_v3/challenge_north_america.jsonl": "6148f8024a699d04bba5693785e0c581cb74c399e5920e907228668784a2d504"
+  },
+  "runner_sha256": {
+    "comparison_bench/dataset.py": "c4785b59477eb44fb46cc7e954617efc4939cfdddcbba2d1e8d059b11f2016d1",
+    "comparison_bench/__main__.py": "0cbeb567444ee3655e7aff04b3a4b81e8fe7e9b5214a67a6ac19d40548a4f209",
+    "comparison_bench/metrics.py": "3d07482d570dbb5c694c979b4f618d00d47da7b1db609fe30bbe5319ecc98930",
+    "comparison_bench/models.py": "9949fa1f72487383f3e4d982c0dad2cbf0726ea689b2bae08dc5596925070359",
+    "comparison_bench/formula.py": "96f9cea26028bfd0a2266c37634cb56feedc469a722939a7ebe9e00fe8b46100",
+    "comparison_bench/transport.py": "f396d9e1df44675e53aab72feaa8632a708a746f883f5ed6c8aa1d75760d8d81"
+  },
+  "count": 36,
+  "source_products": 12,
+  "class_counts": {
+    "insufficient": 12,
+    "invalid": 12,
+    "valid": 12
+  },
+  "numeric_calculable": 22,
+  "case_ids_in_prompt_order": [
+    "v3-challenge-na-jolts-03",
+    "v3-challenge-na-jolts-02",
+    "v3-challenge-na-fars-03",
+    "v3-eu-ch-ets-data-cut",
+    "v3-challenge-na-herd-02",
+    "c3-int-08",
+    "v3-eu-ch-fies-real-size",
+    "c3-int-10",
+    "c3-int-06",
+    "v3-eu-ch-org-conversion-pool",
+    "v3-eu-ch-org-certified-bound",
+    "v3-challenge-na-fars-02",
+    "c3-int-03",
+    "c3-int-11",
+    "v3-eu-ch-itt-age-intersection",
+    "v3-eu-ch-itt-acceptance-start",
+    "v3-challenge-na-fars-01",
+    "v3-challenge-na-jolts-01",
+    "c3-int-02",
+    "v3-challenge-na-herd-01",
+    "c3-int-01",
+    "v3-eu-ch-fies-household-excess",
+    "v3-challenge-na-herd-03",
+    "v3-eu-ch-fies-income-weights",
+    "v3-challenge-na-demog-01",
+    "c3-int-05",
+    "v3-eu-ch-ets-phase-in",
+    "c3-int-04",
+    "v3-eu-ch-itt-phase-floor",
+    "v3-challenge-na-demog-02",
+    "v3-challenge-na-demog-03",
+    "c3-int-09",
+    "v3-eu-ch-ets-voyage-inverse",
+    "c3-int-07",
+    "c3-int-12",
+    "v3-eu-ch-org-parcel-flow"
+  ],
+  "products": {
+    "eurostat_organic_crop_area": {
+      "valid": 1,
+      "insufficient": 1,
+      "invalid": 1
+    },
+    "england_dfe_initial_teacher_training_census": {
+      "invalid": 1,
+      "insufficient": 1,
+      "valid": 1
+    },
+    "eu_ets_union_registry": {
+      "invalid": 1,
+      "valid": 1,
+      "insufficient": 1
+    },
+    "japan_family_income_expenditure_survey": {
+      "invalid": 1,
+      "insufficient": 1,
+      "valid": 1
+    },
+    "bis_locational_banking_statistics": {
+      "valid": 1,
+      "invalid": 1,
+      "insufficient": 1
+    },
+    "imf_external_sector_report": {
+      "valid": 1,
+      "invalid": 1,
+      "insufficient": 1
+    },
+    "un_desa_e_government_survey": {
+      "valid": 1,
+      "invalid": 1,
+      "insufficient": 1
+    },
+    "unido_quarterly_manufacturing_production_trade": {
+      "valid": 1,
+      "invalid": 1,
+      "insufficient": 1
+    },
+    "us_bls_job_openings_labor_turnover": {
+      "valid": 1,
+      "invalid": 1,
+      "insufficient": 1
+    },
+    "statcan_quarterly_demographic_estimates": {
+      "valid": 1,
+      "invalid": 1,
+      "insufficient": 1
+    },
+    "us_nsf_higher_education_research_development": {
+      "valid": 1,
+      "invalid": 1,
+      "insufficient": 1
+    },
+    "us_nhtsa_fars_early_estimates": {
+      "valid": 1,
+      "invalid": 1,
+      "insufficient": 1
+    }
+  },
+  "seed": 2026121306,
+  "batch_size": 6,
+  "effort": "low",
+  "workers": 1,
+  "timeout_seconds": 270,
+  "prompt_sha256": {
+    "joint-full": [
+      "dcd6ae4238aa1e0ff58f973503e0c51c662920541e37ceca8f55da030168759e",
+      "1041e47c57999ceaf25f5e065c44e5c96d2d5fd3d78e073c523a59333630da0f",
+      "3014d40a7cc7295cae0aba0081f19a18098722b706b9b729a5caa3fa274bfcd6",
+      "74e6312fcc1ec78578f822c59a7d4ccc13f853bcde72883407bd5b1b940a156f",
+      "681e0f8712583976854d8d57385f6cb7c60177a7119a59387dd24dd860d6e411",
+      "078e7f43d0847aa6f2d7a3ec5f47bcf444abc82a9e81281f9e280751d9ac4876"
+    ],
+    "verdict-full": [
+      "025b553629314dfb3584c7ae1a9f564f94c31bc0bcf4775226b4e0a30766e0ea",
+      "de3afff2c73dc0a3e943917c68bd1c8b5f5ccd00d891c105685c1af2c4743e8b",
+      "6071b090c0bd82bd0630f2c121b588497779e87b83d6a0384ebe0595e3543c68",
+      "d7370f06f648f1ca8fd5c70748d1b6083565296f1bd110037e556265183d9c88",
+      "e4e906c38e412144f10fbd670f28b7321393d3223f89dc1386f9829d9aefc80a",
+      "d5c7e7f1ed78ea0d7dd93463c32dc821f5f98ddc92d63b84d0cc33461a412a7f"
+    ],
+    "verdict-question-only": [
+      "467c5e8198ae0032eac8614f68544fec08d67aefb2a943379d2e84aa945b5a1d",
+      "dd751c5f15393f47ebc2db2470d30471701f3ebdf72dd9520801dcb2f2667d23",
+      "952c6b6ec82bac4367843467018ec60baff0b3ad8504a9be1545d18578cae7a2",
+      "934cc7e599fecb8e142796323d9bf6521585d88f6b0be17dd6f8121ea0acd723",
+      "b523d8370674fe36c004850f50a98ca8c1a80f9a857405470c57889a26a04db2",
+      "3efd29a34e4e64d48a0ed428e088320c8af103f94036defa253ace62f792f51c"
+    ]
+  },
+  "conditions": {
+    "luna-joint-full": "gpt-6-luna",
+    "luna-verdict-full": "gpt-6-luna",
+    "luna-verdict-question-only": "gpt-6-luna",
+    "sol61-joint-full": "gpt-6.1-sol",
+    "sol61-verdict-full": "gpt-6.1-sol",
+    "sol61-verdict-question-only": "gpt-6.1-sol",
+    "sol62-joint-full": "gpt-6.2-sol",
+    "sol62-verdict-full": "gpt-6.2-sol",
+    "sol62-verdict-question-only": "gpt-6.2-sol"
+  },
+  "inference_adapter": "Codex subscription CLI, opaque case IDs, closed evidence, no tools accepted",
+  "retry_policy": "Resume only missing or execution-failed batches; retain failed transport attempts. Count scored-format failures in the original denominator.",
+  "analysis": [
+    "Joint strict across all 36, with prespecified pairs 6.2 Sol vs Luna and 6.2 Sol vs 6.1 Sol.",
+    "On each 12-case verdict stratum, report confusion and count insufficient to invalid as a directional error.",
+    "The directional hypothesis comes from a different 36-case pilot. These are new products and questions.",
+    "Matched-verdict full vs question-only, on the same items with the same response shape.",
+    "Numerics split into calculable answers and exact-target abstentions. Retain format and tool failures.",
+    "Pair intervals by source product. Report prompt-batch resampling separately and show discordant counts.",
+    "The challenge targets hard examples. Do not pool it with legacy reworded items or WDI template cases."
+  ]
+}

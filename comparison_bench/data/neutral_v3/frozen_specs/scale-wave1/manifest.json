@@ -1,0 +1,275 @@
+{
+  "spec_version": "scb-v3-scale-wave1-72-opaque-direct",
+  "view": "full",
+  "numeric_mode": "direct",
+  "model_visible_case_id_rule": "Position IDs q01 through q06 reset within each batch.",
+  "official_freeze_hash": "2b6503dde1e40269ce6a0f4652e0050a59139a2624582af91fa24163dc2a0f7d",
+  "expected_cases": 72,
+  "expected_batches": 12,
+  "cohorts": {
+    "authored": 72,
+    "wdi": 0
+  },
+  "model_settings": {
+    "batch_size": 6,
+    "case_order_seed": null,
+    "reasoning_effort_requested": "low",
+    "timeout_seconds": 270,
+    "tools": [],
+    "retries_policy": "Retain first returned reply. Retry transport failures only."
+  },
+  "batches": [
+    {
+      "batch_id": "001",
+      "prompt_path": "batches/001.prompt.txt",
+      "prompt_sha256": "88b9b5dfc35e87312414ffd03dd732fd95afd05cca4d54414d99f9ed558c5b54",
+      "case_positions": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "002",
+      "prompt_path": "batches/002.prompt.txt",
+      "prompt_sha256": "478eed4270d551110ad90e456caff81498396e77b0250dd92c1930b66677b3c5",
+      "case_positions": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "003",
+      "prompt_path": "batches/003.prompt.txt",
+      "prompt_sha256": "76e55d8cea08325ab175f07384f4cb50017e77eb7bebe24218a48a1357c2645d",
+      "case_positions": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "004",
+      "prompt_path": "batches/004.prompt.txt",
+      "prompt_sha256": "eee954ed3a380fb7f2101ed2efee930becc1ada696817142cc5996db74a4ca5e",
+      "case_positions": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "005",
+      "prompt_path": "batches/005.prompt.txt",
+      "prompt_sha256": "63b3b56740998b0c75bebe1684c9e549efce4d0499f1cdda4dbd0aee22d4279a",
+      "case_positions": [
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "006",
+      "prompt_path": "batches/006.prompt.txt",
+      "prompt_sha256": "7b04cd03dff54eea41bbcc59c0b5cd00a86bb5f5ee4bc9757a3f76d112334136",
+      "case_positions": [
+        31,
+        32,
+        33,
+        34,
+        35,
+        36
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "007",
+      "prompt_path": "batches/007.prompt.txt",
+      "prompt_sha256": "7f48038f923036d37ce5840b4cbb83c732a10900440c610afb835a89c81e706d",
+      "case_positions": [
+        37,
+        38,
+        39,
+        40,
+        41,
+        42
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "008",
+      "prompt_path": "batches/008.prompt.txt",
+      "prompt_sha256": "e5bf1b0c4795a1595d0940bf504a2c6a70df1c8ab38c329be20c78fc22043df8",
+      "case_positions": [
+        43,
+        44,
+        45,
+        46,
+        47,
+        48
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "009",
+      "prompt_path": "batches/009.prompt.txt",
+      "prompt_sha256": "db69b9742d1cf0bde3195455d203ae40913d034833f082607bd6de97f6188de7",
+      "case_positions": [
+        49,
+        50,
+        51,
+        52,
+        53,
+        54
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "010",
+      "prompt_path": "batches/010.prompt.txt",
+      "prompt_sha256": "c7d03596d705399fab55ca0a6536da9088cc2e8cb0e84cb33a0a277cb01799b3",
+      "case_positions": [
+        55,
+        56,
+        57,
+        58,
+        59,
+        60
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "011",
+      "prompt_path": "batches/011.prompt.txt",
+      "prompt_sha256": "83fa7e6f14c0096858b1e02b9e81ba1d08bfcb853bbc6471b75935e056f03c4d",
+      "case_positions": [
+        61,
+        62,
+        63,
+        64,
+        65,
+        66
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    },
+    {
+      "batch_id": "012",
+      "prompt_path": "batches/012.prompt.txt",
+      "prompt_sha256": "5e519250e3f9508a50a212fdba664d9d299fb550f158f499e6f12bf555756a64",
+      "case_positions": [
+        67,
+        68,
+        69,
+        70,
+        71,
+        72
+      ],
+      "visible_case_ids": [
+        "q01",
+        "q02",
+        "q03",
+        "q04",
+        "q05",
+        "q06"
+      ]
+    }
+  ]
+}

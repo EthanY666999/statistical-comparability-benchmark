@@ -189,48 +189,60 @@ def provider_signals(records):
     return replies or messages, sorted(tools), capabilities
 
 
-def make_study_context(study, exchange):
-    freeze_bytes = member(study, "freeze.json")
+def make_study_context(study, exchange, version=VERSION):
+    safe_id(version, "specification version")
+    legacy = version == VERSION
+    neutral = version == "scb-v3-neutral-90-opaque-direct"
+    freeze_bytes = member(study, "neutral-rewrite-freeze.json" if neutral else "freeze.json")
     freeze = decode_json(freeze_bytes)
-    frozen = study / "frozen-code"
-    for section in ("data_sha256", "scoring_and_runner_sha256"):
-        for path, expected in freeze[section].items():
-            checked_member(frozen, path, expected)
+    frozen = study / "frozen-code" if legacy else PROJECT
+    sources = freeze["data_sha256"] if legacy else freeze["files"]
+    hashes = freeze["scoring_and_runner_sha256"] if legacy else freeze.get("runner_sha256", {})
+    effort = freeze["reasoning_effort"] if legacy else freeze["effort"]
+    count = freeze["case_count"] if legacy else freeze.get("count", freeze.get("evaluated_cases"))
+    for path, expected in {**sources, **hashes}.items():
+        checked_member(frozen, path, expected)
     sys.path.insert(0, str(frozen))
     from comparison_bench.__main__ import _map_evidence
     from comparison_bench.dataset import evidence_aliases, load_cases, prompt_for_batch
     from comparison_bench.metrics import score, summarize
     from comparison_bench.transport import parse_answer
 
-    prefix = f"spec/{VERSION}"
+    prefix = f"spec/{version}"
     manifest_bytes = member(exchange, f"{prefix}/manifest.json")
     manifest = fields(decode_json(manifest_bytes), (
         "spec_version", "view", "numeric_mode", "model_visible_case_id_rule", "model_settings",
         "official_freeze_hash", "expected_cases", "expected_batches", "cohorts", "batches",
     ), "manifest")
-    mapping = fields(decode_json(member(study, f"exchange-mappings/{VERSION}.json")), (
+    mapping = fields(decode_json(member(study, f"exchange-mappings/{version}.json")), (
         "spec_version", "manifest_sha256", "source_hashes", "official_freeze_hash",
         "seed", "batch_size", "reasoning_effort", "batches",
     ), "private mapping", exact=True)
     settings = fields(manifest["model_settings"], (
         "reasoning_effort_requested", "timeout_seconds", "tools", "batch_size", "case_order_seed", "retries_policy",
     ), "manifest model settings")
-    require(manifest["spec_version"] == mapping["spec_version"] == VERSION and manifest["view"] == "full"
+    view = "full" if legacy else freeze.get("view", "full")
+    verdict_only = bool(freeze.get("verdict_only", False)) and not legacy
+    require(view == "full" or (view == "question-only" and verdict_only), "Unsupported experimental view.")
+    require(manifest.get("evaluation_target") == ("verdict-only" if verdict_only else None),
+            "Exchange response fields differ from the frozen protocol.")
+    require(manifest["spec_version"] == mapping["spec_version"] == version and manifest["view"] == view
             and manifest["numeric_mode"] == "direct", "Exchange version or evaluation mode differs.")
     text(manifest["model_visible_case_id_rule"], "model_visible_case_id_rule")
     require(manifest["official_freeze_hash"] == mapping["official_freeze_hash"] == digest(freeze_bytes)
             and mapping["manifest_sha256"] == digest(manifest_bytes),
             "Manifest, private mapping and formal freeze fingerprints differ.")
-    require(mapping["source_hashes"] == freeze["data_sha256"] and mapping["seed"] == settings["case_order_seed"] == freeze["seed"]
-            and mapping["reasoning_effort"] == settings["reasoning_effort_requested"] == freeze["reasoning_effort"]
+    require(mapping["source_hashes"] == sources and mapping["seed"] == settings["case_order_seed"] == freeze["seed"]
+            and mapping["reasoning_effort"] == settings["reasoning_effort_requested"] == effort
             and mapping["batch_size"] == settings["batch_size"] == freeze["batch_size"] and settings["tools"] == [],
             "Exchange settings differ from the formal condition.")
     require(type(settings["timeout_seconds"]) is int and settings["timeout_seconds"] > 0,
             "Manifest timeout must be a positive integer.")
 
-    data = load_cases([frozen / path for path in freeze["data_sha256"]])
-    random.Random(mapping["seed"]).shuffle(data)
-    require(len(data) == manifest["expected_cases"] == freeze["case_count"], "Case counts differ.")
+    data = load_cases([frozen / path for path in sources])
+    if mapping["seed"] is not None:
+        random.Random(mapping["seed"]).shuffle(data)
+    require(len(data) == manifest["expected_cases"] == count, "Case counts differ.")
     authored = sum(not case["id"].startswith("wdi-") for case in data)
     require(manifest["cohorts"] == {"authored": authored, "wdi": len(data) - authored}, "Cohort counts differ.")
     size = mapping["batch_size"]
@@ -251,17 +263,30 @@ def make_study_context(study, exchange):
                 "Batch mapping differs from the seeded formal order.")
         require(public["prompt_path"] == f"batches/{batch_id}.prompt.txt", "Unexpected public prompt path.")
         prompt = checked_member(exchange, f"{prefix}/{public['prompt_path']}", public["prompt_sha256"])
-        expected = opaque_prompt(prompt_for_batch(chunk, "full", "direct"), ids).encode("utf-8")
+        expected = (opaque_prompt(prompt_for_batch(chunk, "full", "direct"), ids) if legacy else
+                    prompt_for_batch(chunk, view, "direct", opaque_case_ids=True,
+                                     verdict_only=verdict_only)).encode("utf-8")
         require(prompt == expected, f"Batch {batch_id} prompt differs from the frozen opaque prompt.")
+        if neutral:
+            for condition in ("luna-joint-full", "sol62-joint-full"):
+                archived = decode_json(member(study, f"{condition}/call-{batch_id}.json"))
+                require(archived.get("prompt", "").encode("utf-8") == prompt,
+                        f"Batch {batch_id} differs from the archived neutral direct prompt.")
+        elif not legacy:
+            require(public["prompt_sha256"] == freeze["prompt_sha256"]["joint-full"][i - 1],
+                    f"Batch {batch_id} is not the frozen V3 joint prompt.")
         batches[batch_id] = {"cases": chunk, "ids": ids, "visible": visible, "prompt": prompt}
 
     config = {
-        "prompt_protocol": PROTOCOL, "numeric_mode": "direct", "view": "full",
+        "spec_version": version, "prompt_protocol": PROTOCOL + ("-matched-verdict-v3" if verdict_only else ""),
+        "numeric_mode": "direct", "view": view,
         "effort": mapping["reasoning_effort"], "batch_size": size, "case_ids": [x["id"] for x in data],
         "source_hashes": mapping["source_hashes"], "seed": mapping["seed"],
         "expected_batches": len(chunks), "local_output_token_cap": None,
         "timeout_seconds": settings["timeout_seconds"],
     }
+    if verdict_only:
+        config["score_view"] = "question-only"
     return config, batches, digest(manifest_bytes), evidence_aliases, _map_evidence, parse_answer, score, summarize
 
 
@@ -272,14 +297,14 @@ def check_match_run(path, config):
         require(config[key] == matched.get(key), f"Matched GPT run differs in {key}.")
 
 
-def load_complete(exchange, prefix, model, run, manifest_hash):
+def load_complete(exchange, prefix, model, run, manifest_hash, version=VERSION):
     raw = member(exchange, f"{prefix}/COMPLETE.json")
     record = fields(decode_json(raw), (
         "spec_version", "manifest_sha256", "model_id", "run_id", "interface", "provider_settings",
         "tool_policy", "attempts",
     ), "completion record")
     no_credentials(record)
-    require(record["spec_version"] == VERSION and record["manifest_sha256"] == manifest_hash
+    require(record["spec_version"] == version and record["manifest_sha256"] == manifest_hash
             and record["model_id"] == model and record["run_id"] == run,
             "Completion record identity or manifest fingerprint differs.")
     text(record["tool_policy"], "tool policy")
@@ -322,7 +347,7 @@ def load_command(exchange, record, supplied, config, batches):
     raw = member(exchange, f"control/commands/{command_id}.json")
     command = fields(decode_json(raw), ("command_id", "spec_version", "model_id", "view", "batch_ids"),
                      "authorized command")
-    require(command["command_id"] == command_id and command["spec_version"] == VERSION
+    require(command["command_id"] == command_id and command["spec_version"] == config.get("spec_version", VERSION)
             and command["model_id"] == record["model_id"] and command["view"] == config["view"],
             "Authorized command does not match the delivery version, model or view.")
     require(command.get("route", "direct") in ("direct", "subagent"), "Unknown authorized command route.")
@@ -426,7 +451,7 @@ def load_attempts(exchange, prefix, record, batches, authorized, route="direct")
         require(isinstance(tool_calls, list), "Tool calls must be a list.")
         if route == "subagent":
             trace = subagent_trace(events, item, request, response,
-                                   exchange.resolve() / "spec" / VERSION / "batches" / f"{batch_id}.prompt.txt",
+                                   exchange.resolve() / "spec" / record["spec_version"] / "batches" / f"{batch_id}.prompt.txt",
                                    record["model_id"])
             detected_tools.extend(name for name in trace if name not in detected_tools)
             if status == "ok":
@@ -495,17 +520,20 @@ def score_batch(batch, chosen, config, alias_fn, map_evidence, parse_answer, sco
                                         "unexpected_visible_case_ids": sorted(extra)}
     rows = []
     for visible, case in zip(batch["visible"], batch["cases"]):
-        if "batch_envelope_error" in call and visible in missing:
+        omitted = "batch_envelope_error" in call and visible in missing
+        if omitted and config.get("spec_version", VERSION) == VERSION:
             continue
         aliases = {alias: item["id"] for alias, item in alias_fn(case).items()}
         answer = map_evidence(parsed.get(visible), aliases)
         row = {
             "id": case["id"], "family": case["family"], "call_id": call_id, "answer": answer,
-            "score": score(case, answer, "full"),
+            "score": score(case, answer, config.get("score_view", "full")),
         }
         for key in ("execution_error", "parse_error", "model_violation"):
             if key in call:
                 row[key] = call[key]
+        if omitted:
+            row["parse_error"] = "The batch response omitted this case."
         rows.append(row)
     return {**call, "rows": rows}
 
@@ -546,8 +574,8 @@ def archive(stage, config, record, complete_bytes, command, command_bytes, attem
         envelope_errors += int("batch_envelope_error" in call)
         rows.extend(call["rows"])
         write_json(stage / f"call-{batch_id}.json", call)
-    summary = summarize(rows, len(config["case_ids"]), "full")
-    summary.update(view="full", batch_envelope_errors=envelope_errors,
+    summary = summarize(rows, len(config["case_ids"]), config.get("score_view", "full"))
+    summary.update(view=config["view"], batch_envelope_errors=envelope_errors,
                    retained_transport_failure_attempts=retained_errors, recorded_retries=retries,
                    attempts_after_first_reply=sum(len(item["attempts_after_first_reply"]) for item in inventory.values()))
     coverage = {
@@ -564,7 +592,7 @@ def archive(stage, config, record, complete_bytes, command, command_bytes, attem
     summary["formal_pairing_eligible"] = config["formal_pairing_eligible"]
     write_json(stage / "config.json", config)
     write_json(stage / "import-record.json", {
-        "spec_version": VERSION, "complete_sha256": digest(complete_bytes), "inventory": inventory,
+        "spec_version": record["spec_version"], "complete_sha256": digest(complete_bytes), "inventory": inventory,
         "manifest_sha256": record["manifest_sha256"], "provider_settings": record["provider_settings"],
         "interface": record["interface"], "tool_policy": record["tool_policy"],
         "route": config["route"], "formal_pairing_eligible": config["formal_pairing_eligible"],
@@ -604,14 +632,14 @@ def require_no_superseded_reply(parent, command_id, attempts):
 
 
 def import_delivery(exchange, study, model, run, output_root, match_run=None, verify_only=False,
-                    command_id=None):
+                    command_id=None, version=VERSION):
     safe_id(model, "model ID")
     safe_id(run, "run ID")
-    config, batches, manifest_hash, *scorers = make_study_context(study, exchange)
+    config, batches, manifest_hash, *scorers = make_study_context(study, exchange, version)
     if match_run is not None:
         check_match_run(match_run, config)
-    prefix = f"deliveries/{VERSION}/{model}/{run}"
-    complete_bytes, record = load_complete(exchange, prefix, model, run, manifest_hash)
+    prefix = f"deliveries/{version}/{model}/{run}"
+    complete_bytes, record = load_complete(exchange, prefix, model, run, manifest_hash, version)
     command_bytes, command = load_command(exchange, record, command_id, config, batches)
     route = command.get("route", "direct")
     validate_provider_settings(record, model, route)
@@ -639,14 +667,14 @@ def import_delivery(exchange, study, model, run, output_root, match_run=None, ve
         entry.closed_tools_verified for entry in successful
     )
     if route == "subagent":
-        config.update(backend="claude-subagent-deviated", prompt_protocol=f"{PROTOCOL}-subagent-deviated",
+        config.update(backend="claude-subagent-deviated", prompt_protocol=f"{config['prompt_protocol']}-subagent-deviated",
                       route_deviations=[
                           "Desktop Agent subagent with inherited system and developer instructions.",
                           "Tool-mediated prompt retrieval and reply return.",
                           "Sampling settings and output limits are not independently verified.",
                       ])
-    parent = output_root / VERSION / model
-    for directory in (output_root, output_root / VERSION, parent):
+    parent = output_root / version / model
+    for directory in (output_root, output_root / version, parent):
         require(not directory.is_symlink(), "The import destination cannot traverse a symbolic link.")
         directory.mkdir(exist_ok=True, parents=True)
     destination = parent / run
@@ -681,6 +709,7 @@ def main(argv=None):
     parser.add_argument("model_id")
     parser.add_argument("run_id")
     parser.add_argument("--study", type=Path, default=PROJECT / "runs/comparison-formal-120")
+    parser.add_argument("--spec-version", default=VERSION)
     parser.add_argument("--output-root", type=Path)
     parser.add_argument("--match-run", type=Path)
     parser.add_argument("--command-id", help="Authorizing command ID, required when absent from COMPLETE.json.")
@@ -689,7 +718,7 @@ def main(argv=None):
     try:
         output = args.output_root or args.study / "claude-imports"
         result = import_delivery(args.exchange, args.study, args.model_id, args.run_id, output,
-                                 args.match_run, args.verify_only, args.command_id)
+                                 args.match_run, args.verify_only, args.command_id, args.spec_version)
     except (OSError, UnicodeError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, ensure_ascii=False))

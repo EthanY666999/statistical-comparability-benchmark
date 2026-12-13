@@ -1,0 +1,33 @@
+{
+  "scope": "Paired editorial rewrite of V1 authored cases. Independent prospective cases have a separate freeze.",
+  "files": {
+    "comparison_bench/data/neutral_v3/europe.jsonl": "0147616a2da005c7991891ce76c3b3214987af10a3a45a5b16111c43ae31548e",
+    "comparison_bench/data/neutral_v3/international.jsonl": "9f8ced4d010d54c4f95a39d9b35531de237fa478668d170d221042b977f75a0d",
+    "comparison_bench/data/neutral_v3/north_america.jsonl": "e4b9d5e6a43a829c4166242ebb644df5acdc9efcca0b62f10c468671afd201f1"
+  },
+  "linked_v1": {
+    "comparison_bench/data/validation/europe.jsonl": "5380ebc52a016b46431701e5cc8182fe9eddba3d81e180c1985b9e86da7bd2e4",
+    "comparison_bench/data/validation/international.jsonl": "d80062cff38c21f21872421d2f060c085650e0b3734217154c156298aa5a4364",
+    "comparison_bench/data/validation/north_america.jsonl": "afffe115eef780a4b65523b02ea121cb1302d3d64d4179c19481cc27e4f0c313"
+  },
+  "counts": {
+    "invalid": 34,
+    "valid": 35,
+    "insufficient": 21
+  },
+  "source_products": 20,
+  "evaluated_cases": 90,
+  "batch_size": 6,
+  "seed": 2026121302,
+  "models": [
+    "gpt-6-luna",
+    "gpt-6.2-sol"
+  ],
+  "effort": "low",
+  "opaque_case_ids": true,
+  "planned_arms": [
+    "joint full-packet replication",
+    "matched verdict-only evidence contrast"
+  ],
+  "decision": "Report edited V1 separately from new cases. Keep original V1 outcome strict rates frozen."
+}

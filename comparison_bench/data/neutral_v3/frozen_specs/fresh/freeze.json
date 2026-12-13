@@ -1,0 +1,61 @@
+{
+  "scope": "New V3 source-product holdout, distinct from the V1 reworded cases and all recorded development families.",
+  "files": {
+    "comparison_bench/data/neutral_v3/fresh_europe.jsonl": "cbd9f00e929d59034f0ae1d747277fb3207d3501fdc039e61a67aa5a10cae25d",
+    "comparison_bench/data/neutral_v3/fresh_international.jsonl": "e3772a7b230b04b0adab8e862c00eb87d6c21b4ceb72b71a00796a09a671523f",
+    "comparison_bench/data/neutral_v3/fresh_north_america.jsonl": "202427a650babeb15f5f2f74ae9bfea0a9390312db8ba95d563f8cfc448ae46d"
+  },
+  "runner_sha256": {
+    "comparison_bench/dataset.py": "c4785b59477eb44fb46cc7e954617efc4939cfdddcbba2d1e8d059b11f2016d1",
+    "comparison_bench/__main__.py": "0cbeb567444ee3655e7aff04b3a4b81e8fe7e9b5214a67a6ac19d40548a4f209",
+    "comparison_bench/metrics.py": "3d07482d570dbb5c694c979b4f618d00d47da7b1db609fe30bbe5319ecc98930"
+  },
+  "count": 36,
+  "source_products": 12,
+  "numeric_calculable": 20,
+  "class_counts": {
+    "invalid": 12,
+    "valid": 12,
+    "insufficient": 12
+  },
+  "seed": 2026121304,
+  "batch_size": 6,
+  "effort": "low",
+  "prompt_sha256": {
+    "joint-full": [
+      "dea9a519ce4fcc32a69a41dfb6703ea2a2e1b8eadb62c7e287bd593deb0654f9",
+      "acbd6210409b8bd7722767d7b7e55a2fa032399684005fc00df7710c0201fd83",
+      "1234a53725e688e362ce2b16cc2bbcab416259c6d3ee5d8fdfae4f511b2451fb",
+      "4652830bac8f71cb0db61acae8307817333dda1b13594f3e123e2d4a47d1762f",
+      "31e211a9ba3347b710fec8cb29384f2d974529d951016ff9609475e5e163af3b",
+      "43074faa68751445a11d0259891eb4941ea9492a420c6b9ef90a9d6e3c801293"
+    ],
+    "verdict-full": [
+      "54845104f24a01d827d7b800a58a89cdb525179b7dba77b9bd71b09fced3aef8",
+      "5cc849d1e5e9288ca41c989f167902794c7cb1d6f20bf207fb2d257152e15bd2",
+      "98647b89b1600028dc926b71a84c5d7a446e033f320387a73472c6cf1eae4bb2",
+      "6657928fe3b649ca4cee37f465f51b9f8e2b2866ba6aaa1aab4e6c1390c6cd90",
+      "1de88500ea80d4dc7217a99dc3d2cd1e48f1c0bce2fb942afff6c5dd6e5ca318",
+      "c74e21e14389c6c24927eb6497c38cc8ceb8273d232f63e311dc138c06ca252b"
+    ],
+    "verdict-question-only": [
+      "1bf8932428de72fae47400f481148fc3761433b08fc095270d4ef90abe835328",
+      "944310dc689761f547723fb0342e482482b42cd4e5bb4a479652197ca30b0b51",
+      "5e6636ae370183086a9c25a1701e40ab4733a906bd8feb1bb69201ed8681f5c8",
+      "3978ffc300ba1e845c3b351168214633798e979e4360f7e812a2d59245e7f10a",
+      "aafd3907a9801047c2730df74403d8500754fcffbe4aa3c257a3db518b7474eb",
+      "4acc2f108079c84c23f9dc6d4f0dfb0586169e3ad03d30d2c533a7640feee274"
+    ]
+  },
+  "analysis": [
+    "Full-joint strict 6.2 Sol vs Luna",
+    "Full-joint strict 6.2 Sol vs 6.1 Sol",
+    "Same-verdict-task full vs question-only per Luna and 6.2 Sol"
+  ],
+  "cohort_policy": "Independent source-product holdout, not pooled with V1 rewrites or WDI.",
+  "source_audit_notes": [
+    "WIPO was removed before freezing after identifying reuse in development.",
+    "Physical source families were screened against existing corpora and development, with possible publisher overlap.",
+    "Reviewer QA addressed source and annotation plausibility; human agreement remains uncollected."
+  ]
+}
