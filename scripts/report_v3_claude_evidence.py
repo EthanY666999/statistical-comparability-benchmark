@@ -1,4 +1,4 @@
-"""Verify and replay Sonnet Desktop's frozen V3 mixed-evidence verdict-only experiment."""
+"""Verify and replay Claude Desktop's frozen V3 mixed-evidence verdict-only experiment."""
 
 import argparse
 from collections import Counter
@@ -18,6 +18,7 @@ from v3_evidence_pairs import score_pairs
 
 
 MODEL = "claude-sonnet-5-5"
+MODELS = (MODEL, "claude-opus-5-5")
 INTERFACE = "claude_code_desktop_subagent"
 MISSING = Observation("unsubmitted")
 
@@ -35,12 +36,12 @@ def contexts(exchange, specifications):
                      source["manifest"], manifest_hash, config, batches, tuple(scorers))
 
 
-def planning_commands(exchange, cohort, prefix):
+def planning_commands(exchange, cohort, prefix, model=MODEL):
     command_id = safe_id(f"{prefix}-{cohort.name}", "command ID")
     dispatch = ["python3", "-B", "scripts/dispatch_claude_round.py", str(exchange),
-                "--command-id", command_id, "--spec-version", cohort.version, "--model-id", MODEL,
+                "--command-id", command_id, "--spec-version", cohort.version, "--model-id", model,
                 "--view", cohort.config["view"], "--interface", INTERFACE, "--batch-ids", *IDS]
-    verify = ["python3", "-B", "scripts/import_claude_delivery.py", str(exchange), MODEL,
+    verify = ["python3", "-B", "scripts/import_claude_delivery.py", str(exchange), model,
               command_id, "--study", str(cohort.directory), "--spec-version", cohort.version,
               "--command-id", command_id, "--verify-only"]
     return {"command_id": command_id, "authorized_batch_ids": list(IDS),
@@ -67,13 +68,13 @@ def adapt_rows(cohort, condition):
     return rows
 
 
-def arm_report(cohort, condition, exchange):
+def arm_report(cohort, condition, exchange, model=MODEL):
     items = [condition.rows.get(case["id"], MISSING) for case in cohort.cases]
     states = Counter(item.state for item in items)
     unimported = []
     for run_id in condition.provenance["completed_deliveries_awaiting_import"]:
         # Verify-only returns before the importer creates a destination or archives any score.
-        check = import_delivery(exchange, cohort.directory, MODEL, run_id,
+        check = import_delivery(exchange, cohort.directory, model, run_id,
                                 cohort.directory / "claude-imports", verify_only=True, version=cohort.version)
         if check["route"] != "subagent":
             raise ValueError(f"{cohort.name}/{run_id}: unexpected provider route.")
@@ -96,21 +97,23 @@ def arm_report(cohort, condition, exchange):
     }
 
 
-def report(exchange, prefix=None):
+def report(exchange, prefix=None, *, model=MODEL):
+    if model not in MODELS:
+        raise ValueError(f"Unknown Claude Desktop model: {model}.")
     freeze, arms, specifications, proof = verified_inputs(exchange)
     result = {
-        "model": MODEL, "route": "claude_desktop_subagent_exploratory", "formal_pairing_eligible": False,
+        "model": model, "route": "claude_desktop_subagent_exploratory", "formal_pairing_eligible": False,
         "closed_tool_policy_verified": False, "new_dispatches": 0, "input_proof": proof,
         "arms": {}, "interpretation": "Desktop uses a tool-mediated prompt read and response handback. "
                                      "The wrapper is retained and actual sampling settings are unverified.",
     }
     rows = {}
     for cohort in contexts(exchange, specifications):
-        condition = claude_coverage(cohort, exchange, MODEL)
+        condition = claude_coverage(cohort, exchange, model)
         rows[cohort.name] = adapt_rows(cohort, condition)
-        result["arms"][cohort.name] = arm_report(cohort, condition, exchange)
+        result["arms"][cohort.name] = arm_report(cohort, condition, exchange, model)
         if prefix is not None:
-            result["arms"][cohort.name]["commands_for_authorized_operator"] = planning_commands(exchange, cohort, prefix)
+            result["arms"][cohort.name]["commands_for_authorized_operator"] = planning_commands(exchange, cohort, prefix, model)
     a, b = ({case["id"]: case for case in arms[letter]} for letter in ("a", "b"))
     result["contrast_results"] = {}
     for kind, planned in CONTRASTS.items():
@@ -131,10 +134,12 @@ def report(exchange, prefix=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, epilog="This tool never dispatches, imports, or invokes any model.")
     parser.add_argument("--exchange", type=Path, default=EXCHANGE)
+    parser.add_argument("--model", choices=MODELS, default=MODEL, help="Archived Claude Desktop model to replay.")
     parser.add_argument("--command-prefix", help="Also print example commands for the authorized operator.")
     args = parser.parse_args(argv)
     try:
-        print(json.dumps(report(args.exchange.resolve(), args.command_prefix), ensure_ascii=False, indent=2, allow_nan=False))
+        result = report(args.exchange.resolve(), args.command_prefix, model=args.model)
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     except (OSError, KeyError, TypeError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")
     return 0

@@ -1,4 +1,4 @@
-"""Verify, plan, and replay the fixed Qwen V3 mixed-evidence diagnostic offline."""
+"""Verify, plan, and replay the fixed V3 gateway mixed-evidence diagnostic offline."""
 
 import argparse
 from collections import Counter
@@ -17,10 +17,14 @@ from comparison_bench.dataset import load_cases
 
 
 MODEL = "qwen3.8-flash"
+DEEPSEEK_MODEL = "deepseek-v4.1-flash-1017"
 MAX_TOKENS = 16384
 ROOT = PROJECT / "runs/comparison-v3-qwen-evidence-mixed-v2" / MODEL
+DEEPSEEK_ROOT = PROJECT / "runs/comparison-v3-deepseek-evidence-mixed-v2" / DEEPSEEK_MODEL
 IDS = ("001", "002", "003", "004")
 CONTRASTS = {"invalid-to-insufficient": 12, "label-preserving": 12}
+ATTEMPT_ARTIFACTS = {"request.json", "status.json", "provider-response.json", "provider-response.sse",
+                     "decoded-response.json", "response.txt"}
 
 
 def pair_sources(freeze):
@@ -125,31 +129,44 @@ def verified_inputs(exchange):
     return freeze, arms, archived, proof
 
 
-def command(exchange, output, archived, stream):
+def command(exchange, output, archived, stream, *, model=MODEL, reasoning_effort=None):
     args = ["python3", "-B", "scripts/run_ai_galaxy.py", "--spec"]
     args.extend(str(exchange / "spec" / entry["version"]) for entry in archived.values())
-    args.extend(("--output", str(output), "--model", MODEL, "--batches", *IDS, "--max-tokens", str(MAX_TOKENS)))
+    args.extend(("--output", str(output), "--model", model, "--batches", *IDS, "--max-tokens", str(MAX_TOKENS)))
     if stream:
         args.append("--stream")
+    if reasoning_effort is not None:
+        args.extend(("--reasoning-effort", reasoning_effort))
     return {"argv": args, "shell": shlex.join(args)}
 
 
-def observations(output, arm, stream):
+def observations(output, arm, stream, *, model=MODEL, reasoning_effort=None):
     folder = output / arm["version"]
     require(not folder.is_dir() or all(p.is_dir() and p.name in IDS for p in folder.iterdir()),
             f"Unexpected outputs or extra batches in {folder}.")
     results, archived = {}, []
     for batch_id, batch in arm["batches"].items():
+        path = folder / batch_id
+        if path.is_dir():
+            files = list(path.iterdir())
+            require(all(p.name in ATTEMPT_ARTIFACTS and p.is_file() and not p.is_symlink() for p in files),
+                    f"Unexpected attempt or archive artifacts in {path}.")
+            if not files:
+                archived.append({"id": batch_id, "case_count": len(batch["cases"]), "state": "pending",
+                                 "prompt_sha256": digest(batch["prompt"]),
+                                 "reasoning_effort_requested": reasoning_effort or "gateway_default",
+                                 "reasoning_effort_effective": None})
+                continue
         parts = batch["cases"], batch["visible"], batch["prompt"]
-        record, answer = archive_batch(output, folder, MODEL, batch_id, parts, arm["manifest"],
-                                       arm["manifest_sha256"], arm["parse"], MAX_TOKENS, stream)
+        record, answer = archive_batch(output, folder, model, batch_id, parts, arm["manifest"],
+                                       arm["manifest_sha256"], arm["parse"], MAX_TOKENS, stream, reasoning_effort)
         if record["state"] in {"unsubmitted", "pending"}:
             archived.append(record)
             continue
         error = None
         if record["state"] in {"transport_failure", "provider_failure"}:
             error = record["state"]
-        elif record["returned_model"] != MODEL:
+        elif record["returned_model"] != model:
             error = "unverified_returned_model"
         elif record["response_encoding"] != ("sse" if stream else "json"):
             error = "inconsistent_response_framing"
@@ -167,13 +184,13 @@ def observations(output, arm, stream):
     return results, archived
 
 
-def replay(freeze, arms, specifications, output, stream):
+def replay(freeze, arms, specifications, output, stream, *, model=MODEL, reasoning_effort=None):
     rows, audits, attempts = {}, {}, []
     for name, arm in specifications.items():
-        rows[name], archived = observations(output, arm, stream)
+        rows[name], archived = observations(output, arm, stream, model=model, reasoning_effort=reasoning_effort)
         audits[name] = {"batches": archived, "states": Counter(record["state"] for record in archived),
                         "exclusions": Counter(record["scoring_exclusion"] for record in archived if "scoring_exclusion" in record),
-                        "cost_and_usage": cost_record(MODEL, archived)}
+                        "cost_and_usage": cost_record(model, archived)}
         attempts.extend(archived)
     by_id_a, by_id_b = ({case["id"]: case for case in arms[key]} for key in ("a", "b"))
     reports = {}
@@ -186,7 +203,7 @@ def replay(freeze, arms, specifications, output, stream):
         }
         reports[kind] = {"planned": planned, "status": "complete" if grades["common_triplets"] == planned else "partial",
                          "primary_endpoints": endpoint, **grades}
-    return {"arms": audits, "budget_cny": str(BUDGET_LIMIT), "all_attempt_cost_and_usage": cost_record(MODEL, attempts),
+    return {"arms": audits, "budget_cny": str(BUDGET_LIMIT), "all_attempt_cost_and_usage": cost_record(model, attempts),
             "contrasts": reports}
 
 
@@ -195,18 +212,43 @@ def main(argv=None):
                                      epilog="The command action prints one bounded launch plan. It never makes a request.")
     parser.add_argument("action", choices=("verify", "commands", "replay"))
     parser.add_argument("--exchange", type=Path, default=EXCHANGE)
-    parser.add_argument("--run", type=Path, default=ROOT,
-                        help="Isolated Qwen output root; must contain only the three planned version directories.")
-    parser.add_argument("--framing", choices=("sse", "nonstream"), default="sse")
+    parser.add_argument("--model", choices=(MODEL, DEEPSEEK_MODEL), default=MODEL)
+    parser.add_argument("--run", type=Path, help="Isolated model output root containing the three planned versions.")
+    parser.add_argument("--framing", choices=("sse", "nonstream"))
+    parser.add_argument("--reasoning-effort", choices=("gateway_default", "low", "none"))
     args = parser.parse_args(argv)
     try:
-        exchange, output = args.exchange.resolve(), args.run.resolve()
-        stream = args.framing == "sse"
+        deepseek = args.model == DEEPSEEK_MODEL
+        expected_reasoning = "low" if deepseek else "gateway_default"
+        task_reasoning = args.reasoning_effort or expected_reasoning
+        framing = args.framing or ("nonstream" if deepseek else "sse")
+        require((deepseek and task_reasoning in {"low", "none"} and framing == "nonstream")
+                or (not deepseek and task_reasoning == "gateway_default"),
+                "DeepSeek uses explicit low or none and nonstream. Qwen uses gateway_default.")
+        if task_reasoning == "none":
+            require(args.run is not None and args.run.resolve() != DEEPSEEK_ROOT.resolve(),
+                    "The no-reasoning sensitivity requires its own archive root.")
+        effort = task_reasoning if deepseek else None
+        exchange = args.exchange.resolve()
+        output = (args.run or (DEEPSEEK_ROOT if deepseek else ROOT)).resolve()
+        stream = framing == "sse"
         freeze, arms, specifications, proof = verified_inputs(exchange)
         result = {
-            "model": MODEL, "requested_max_output_tokens": MAX_TOKENS, "requested_reasoning": "gateway_default",
-            "framing": args.framing, "input_proof": proof, "run": str(output),
+            "model": args.model, "requested_max_output_tokens": MAX_TOKENS, "requested_reasoning": task_reasoning,
+            "framing": framing, "input_proof": proof, "run": str(output),
             "scope": "Isolated 24-pair verdict-only mechanism diagnostic, with four batches per arm and no retries.",
+            "evidence_assumptions": {
+                "contrast": "Twelve invalid-to-insufficient swaps and twelve label-preserving controls use reviewed excerpts "
+                            "and their linked measurements. Proposals, numeric targets and opaque IDs are fixed within pairs.",
+                "question_only": "One byte-identical projection per pair omits all supplied evidence and measurements. "
+                                 "Its agreement with either full-evidence arm is descriptive.",
+                "first_return": "Each planned version and batch has one attempt directory. Exact raw text and provider "
+                                "bytes are verified where archived. Transport, parse and model-identity failures stay "
+                                "attached to their original batch and have no replacement in the analysis.",
+                "provider_settings": "Reasoning is the requested setting. Effective reasoning and gateway routing are undisclosed.",
+                "inference": "The endpoint is the verdict for the paired evidence intervention. "
+                             "The small product-disjoint batches and fixed released examples limit generalization.",
+            },
         }
         require(not output.exists() or (output.is_dir() and all(
             p.is_dir() and p.name in {item["version"] for item in specifications.values()} for p in output.iterdir())),
@@ -214,9 +256,10 @@ def main(argv=None):
         if args.action == "commands":
             require(not output.exists() or not any(output.rglob("request.json")),
                     "This fixed command is available only before submission. Replay the existing logs.")
-            result["launch"] = command(exchange, output, specifications, stream)
+            result["launch"] = command(exchange, output, specifications, stream, model=args.model, reasoning_effort=effort)
         elif args.action == "replay":
-            result["analysis"] = replay(freeze, arms, specifications, output, stream)
+            result["analysis"] = replay(freeze, arms, specifications, output, stream,
+                                        model=args.model, reasoning_effort=effort)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     except (OSError, KeyError, TypeError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")
